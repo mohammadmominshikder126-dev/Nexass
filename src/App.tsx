@@ -1,5 +1,5 @@
 import type { User as FirebaseUser } from 'firebase/auth';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   buyVipPlan,
   claimDailyProductIncome,
@@ -18,20 +18,25 @@ import {
   submitWithdraw,
   updateAccountDetails,
 } from './api';
-import { createDefaultPublicConfig, subscribeLocalSync } from './localFallbackStore';
-import { VIP_PLANS } from './data/plans';
+import { createDefaultPublicConfig, VIP_PLANS } from './data/plans';
 import {
+  buyVipPlanInFirestore,
+  claimDailySalaryInFirestore,
   claimUserProductInFirestore,
   createDepositInFirestore,
-  createUserProductInFirestore,
   createWithdrawalInFirestore,
   ensureFirebaseUserProfile,
+  fetchUserBundleFromFirestore,
   isVerifiedFirebaseUser,
+  redeemGiftCodeInFirestore,
   signInWithGoogle,
   signOutFirebase,
   subscribeAuthState,
   subscribeToAppConfig,
+  subscribeToUserProducts,
   subscribeToUserProfile,
+  subscribeToUserTeam,
+  subscribeToUserTransactions,
   syncAccountDetailsToFirestore,
   syncBankCardToFirestore,
 } from './firebase';
@@ -91,6 +96,7 @@ export default function App() {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authInitialMode, setAuthInitialMode] = useState<'login' | 'register'>('register');
+  const signedOutExplicitlyRef = useRef(false);
 
   const searchParams = new URLSearchParams(window.location.search);
   const urlRefCode = (searchParams.get('ref') || '').trim();
@@ -107,12 +113,31 @@ export default function App() {
     }, 3500);
   };
 
+  // Sync browser page title dynamically with admin siteName setting
+  useEffect(() => {
+    if (appConfig.siteName) {
+      document.title = `${appConfig.siteName} — VIP Investment Platform`;
+    }
+  }, [appConfig.siteName]);
+
   const refreshLiveData = useCallback(async () => {
     try {
       const cfg = await fetchAppConfig();
       setAppConfig(cfg);
     } catch {
       // Keep current config on transient errors
+    }
+
+    if (isVerifiedFirebaseUser(firebaseUser)) {
+      try {
+        const fbBundle = await fetchUserBundleFromFirestore(firebaseUser.uid);
+        if (fbBundle) {
+          setBundle(fbBundle);
+          return;
+        }
+      } catch {
+        // Ignore transient Firestore error
+      }
     }
 
     if (getStoredToken()) {
@@ -123,7 +148,7 @@ export default function App() {
         // Ignore if unauthenticated
       }
     }
-  }, []);
+  }, [firebaseUser]);
 
   useEffect(() => {
     const syncRoute = () => setIsAdminRoute(isAdminPath());
@@ -135,29 +160,69 @@ export default function App() {
     };
   }, []);
 
+  // Track Firebase Auth readiness state
   useEffect(() => {
+    const unsubscribe = subscribeAuthState((user) => {
+      setFirebaseUser(user);
+      setAuthReady(true);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Subscribe to global Firestore config/app immediately for ALL visitors and devices
+  useEffect(() => {
+    const unsubConfig = subscribeToAppConfig((cloudConfig) => {
+      setAppConfig(cloudConfig);
+    });
+    return () => unsubConfig();
+  }, []);
+
+  // Initial load: fetch config from Firestore & restore either Firebase Google session or Express session
+  useEffect(() => {
+    if (!authReady) return;
     let active = true;
     (async () => {
       try {
-        const hasToken = Boolean(getStoredToken());
-        const [cfgResult, sessionResult] = await Promise.allSettled([
-          fetchAppConfig(),
-          hasToken ? fetchSession() : Promise.reject(new Error('No session')),
-        ]);
+        const cfg = await fetchAppConfig().catch(() => DEFAULT_PUBLIC_CONFIG);
         if (!active) return;
-        if (cfgResult.status === 'fulfilled') {
-          setAppConfig(cfgResult.value);
+        setAppConfig(cfg);
+
+        if (isVerifiedFirebaseUser(firebaseUser) && !signedOutExplicitlyRef.current) {
+          await ensureFirebaseUserProfile(firebaseUser, urlRefCode);
+          const fbBundle = await fetchUserBundleFromFirestore(firebaseUser.uid);
+          if (!active) return;
+          if (fbBundle) {
+            setBundle(fbBundle);
+            if (
+              isRegisterUrl &&
+              (!urlRefCode ||
+                urlRefCode.toUpperCase() !== (fbBundle.user.referralCode || '').toUpperCase())
+            ) {
+              setAuthInitialMode('register');
+              setSubPage('auth');
+            }
+            return;
+          }
         }
-        if (sessionResult.status === 'fulfilled') {
-          const loaded = sessionResult.value;
-          setBundle(loaded);
-          if (
-            isRegisterUrl &&
-            (!urlRefCode ||
-              urlRefCode.toUpperCase() !== (loaded.user.referralCode || '').toUpperCase())
-          ) {
+
+        if (getStoredToken()) {
+          try {
+            const loaded = await fetchSession();
+            if (!active) return;
+            setBundle(loaded);
+            if (
+              isRegisterUrl &&
+              (!urlRefCode ||
+                urlRefCode.toUpperCase() !== (loaded.user.referralCode || '').toUpperCase())
+            ) {
+              setAuthInitialMode('register');
+              setSubPage('auth');
+            }
+          } catch {
+            if (!active) return;
+            clearStoredToken();
+            setBundle(null);
             setAuthInitialMode('register');
-            setSubPage('auth');
           }
         } else {
           setBundle(null);
@@ -172,16 +237,15 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [isRegisterUrl, urlRefCode]);
+  }, [authReady, firebaseUser, isRegisterUrl, urlRefCode]);
 
-  // Real-time sync: Express SSE when Node server is active, BroadcastChannel/storage on static hosting
+  // Real-time Express SSE sync when Express Node server is active
   useEffect(() => {
     let events: EventSource | null = null;
     let cancelled = false;
     const handleSync = () => {
       void refreshLiveData();
     };
-    const unsubLocal = subscribeLocalSync(handleSync);
 
     void isExpressBackendActive().then((active) => {
       if (cancelled || !active) return;
@@ -191,7 +255,6 @@ export default function App() {
 
     return () => {
       cancelled = true;
-      unsubLocal();
       if (events) {
         events.removeEventListener('sync', handleSync);
         events.close();
@@ -199,44 +262,45 @@ export default function App() {
     };
   }, [refreshLiveData]);
 
-  // Track Firebase Auth readiness state
+  // Real-time Firestore subscriptions for authenticated Google users
   useEffect(() => {
-    const unsubscribe = subscribeAuthState((user) => {
-      setFirebaseUser(user);
-      setAuthReady(true);
-    });
-    return () => unsubscribe();
-  }, []);
+    if (!authReady || !isVerifiedFirebaseUser(firebaseUser) || signedOutExplicitlyRef.current) {
+      return;
+    }
 
-  // Attach Firestore listeners ONLY when auth is ready and user is authenticated
-  useEffect(() => {
-    if (!authReady || !isVerifiedFirebaseUser(firebaseUser)) return;
-    const unsubConfig = subscribeToAppConfig((cfgPatch) => {
-      setAppConfig((prev) => ({
-        ...prev,
-        ...cfgPatch,
-        paymentNumbers: cfgPatch.paymentNumbers ?? prev.paymentNumbers,
-        vipPlans:
-          Array.isArray(cfgPatch.vipPlans) && cfgPatch.vipPlans.length > 0
-            ? cfgPatch.vipPlans
-            : prev.vipPlans,
-      }));
-    });
-    const unsubProfile = subscribeToUserProfile(firebaseUser.uid, (profilePatch) => {
+    const uid = firebaseUser.uid;
+    const unsubProfile = subscribeToUserProfile(uid, (profile) => {
       setBundle((prev) => {
-        if (!prev || prev.user.id !== firebaseUser.uid) return prev;
-        return {
-          ...prev,
-          user: {
-            ...prev.user,
-            ...profilePatch,
-          },
-        };
+        if (!prev) {
+          return {
+            token: `firebase_${uid}`,
+            user: profile,
+            products: [],
+            transactions: [],
+            team: [],
+          };
+        }
+        return { ...prev, user: profile };
       });
     });
+
+    const unsubProducts = subscribeToUserProducts(uid, (products) => {
+      setBundle((prev) => (prev ? { ...prev, products } : prev));
+    });
+
+    const unsubTx = subscribeToUserTransactions(uid, (transactions) => {
+      setBundle((prev) => (prev ? { ...prev, transactions } : prev));
+    });
+
+    const unsubTeam = subscribeToUserTeam(uid, (team) => {
+      setBundle((prev) => (prev ? { ...prev, team } : prev));
+    });
+
     return () => {
-      unsubConfig();
       unsubProfile();
+      unsubProducts();
+      unsubTx();
+      unsubTeam();
     };
   }, [authReady, firebaseUser]);
 
@@ -247,6 +311,7 @@ export default function App() {
   };
 
   const handleSignOut = () => {
+    signedOutExplicitlyRef.current = true;
     clearStoredToken();
     void signOutFirebase().catch(() => {});
     setBundle(null);
@@ -266,13 +331,14 @@ export default function App() {
   };
 
   const handleLogin = async (phone: string, password: string) => {
+    signedOutExplicitlyRef.current = false;
     const next = await loginAccount(phone, password);
     clearReferralUrl();
     setBundle(next);
     setSubPage(null);
     setActiveTab('home');
     setShowTelegramPopup(true);
-    showToast(`${next.user.phone} নম্বরে সাইন ইন সফল হয়েছে`);
+    showToast(`Signed in as ${next.user.phone}`);
   };
 
   const handleRegister = async (payload: {
@@ -281,6 +347,7 @@ export default function App() {
     fullName?: string;
     referralCode?: string;
   }) => {
+    signedOutExplicitlyRef.current = false;
     const next = await registerAccount(payload);
     clearReferralUrl();
     setBundle(next);
@@ -288,25 +355,35 @@ export default function App() {
     setActiveTab('home');
     setShowTelegramPopup(true);
     showToast(
-      `রেজিস্ট্রেশন সফল! ${appConfig.registrationBonus} BDT বোনাস আপনার অ্যাকাউন্টে যোগ হয়েছে।`
+      `Registration successful! ${appConfig.registrationBonus} BDT bonus added to your account.`
     );
   };
 
   const handleGoogleLogin = async (referralCode?: string) => {
+    signedOutExplicitlyRef.current = false;
     const fbUser = await signInWithGoogle();
     await ensureFirebaseUserProfile(fbUser, referralCode || urlRefCode);
-    const next = await loginWithGoogleAccount({
+    const fbBundle = await fetchUserBundleFromFirestore(fbUser.uid);
+
+    // Also sync best-effort with Express if active
+    const expressBundle = await loginWithGoogleAccount({
       uid: fbUser.uid,
       email: fbUser.email,
       displayName: fbUser.displayName,
       referralCode: referralCode || urlRefCode,
     });
+
+    const activeBundle = fbBundle || expressBundle;
+    if (!activeBundle) {
+      throw new Error('Could not load your user profile from cloud storage.');
+    }
+
     clearReferralUrl();
-    setBundle(next);
+    setBundle(activeBundle);
     setSubPage(null);
     setActiveTab('home');
     setShowTelegramPopup(true);
-    showToast(`${next.user.fullName} হিসেবে Google লগইন সফল হয়েছে`);
+    showToast(`Signed in with Google as ${activeBundle.user.fullName}`);
   };
 
   const handleSelectPlan = (plan: VipPlan) => {
@@ -318,47 +395,57 @@ export default function App() {
   };
 
   const handleConfirmPlan = async (planId: string) => {
-    const next = await buyVipPlan(planId);
-    if (isVerifiedFirebaseUser(firebaseUser)) {
-      const catalog =
-        Array.isArray(appConfig.vipPlans) && appConfig.vipPlans.length > 0
-          ? appConfig.vipPlans
-          : VIP_PLANS;
-      const matchedPlan = catalog.find((p) => p.id === planId);
-      if (matchedPlan) {
-        await createUserProductInFirestore(
-          firebaseUser.uid,
-          matchedPlan,
-          next.products[0]?.id
-        );
-      }
+    const catalog =
+      Array.isArray(appConfig.vipPlans) && appConfig.vipPlans.length > 0
+        ? appConfig.vipPlans
+        : VIP_PLANS;
+    const matchedPlan = catalog.find((p) => p.id === planId);
+    if (!matchedPlan) {
+      throw new Error('Selected VIP plan was not found.');
     }
-    setBundle(next);
+
+    if (isVerifiedFirebaseUser(firebaseUser)) {
+      await buyVipPlanInFirestore(firebaseUser.uid, matchedPlan, undefined, true);
+      const updated = await fetchUserBundleFromFirestore(firebaseUser.uid);
+      if (updated) setBundle(updated);
+    } else {
+      const next = await buyVipPlan(planId);
+      setBundle(next);
+    }
+
     setSelectedPlan(null);
     setProductsSubTab('active');
     setActiveTab('products');
     setSubPage(null);
-    showToast('VIP প্ল্যান অ্যাক্টিভ হয়েছে! আমার পণ্য পেজে 24 ঘণ্টার রিমাইন্ডার দেখুন।');
+    showToast('VIP plan activated! Check your 24-hour reminder in My Products.');
   };
 
   const handleClaimIncome = async (productId: string) => {
     setClaimingId(productId);
     try {
       const targetProd = bundle?.products.find((p) => p.id === productId);
-      const next = await claimDailyProductIncome(productId);
       if (isVerifiedFirebaseUser(firebaseUser) && targetProd) {
-        await claimUserProductInFirestore(firebaseUser.uid, targetProd);
+        await claimUserProductInFirestore(firebaseUser.uid, targetProd, true);
+        const updated = await fetchUserBundleFromFirestore(firebaseUser.uid);
+        if (updated) setBundle(updated);
+      } else {
+        const next = await claimDailyProductIncome(productId);
+        setBundle(next);
       }
-      setBundle(next);
-      showToast('দৈনিক আয় আপনার উত্তোলন ব্যালেন্সে যোগ হয়েছে।');
+      showToast('Daily income added to your withdrawal balance.');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'আয় সংগ্রহ করা যায়নি');
+      showToast(err instanceof Error ? err.message : 'Could not claim daily income.');
     } finally {
       setClaimingId(null);
     }
   };
 
   const handleRefreshBalance = async () => {
+    if (isVerifiedFirebaseUser(firebaseUser)) {
+      const updated = await fetchUserBundleFromFirestore(firebaseUser.uid);
+      if (updated) setBundle(updated);
+      return;
+    }
     const next = await fetchSession();
     setBundle(next);
   };
@@ -370,18 +457,16 @@ export default function App() {
     txId?: string;
     bonusPct?: number;
   }) => {
-    const next = await submitRecharge(payload);
-    if (isVerifiedFirebaseUser(firebaseUser)) {
+    if (isVerifiedFirebaseUser(firebaseUser) && bundle) {
       const bonusAmount =
         payload.bonusPct && payload.bonusPct > 0
           ? Number(((payload.amount * payload.bonusPct) / 100).toFixed(2))
           : 0;
       await createDepositInFirestore(
         firebaseUser.uid,
-        next.user.phone,
-        next.user.fullName,
+        bundle.user.phone,
+        bundle.user.fullName,
         {
-          id: next.transactions[0]?.id,
           amount: payload.amount,
           bonusAmount,
           method: payload.method,
@@ -389,24 +474,38 @@ export default function App() {
           txId: payload.txId,
         }
       );
+      const updated = await fetchUserBundleFromFirestore(firebaseUser.uid);
+      if (updated) setBundle(updated);
+    } else {
+      const next = await submitRecharge(payload);
+      setBundle(next);
     }
-    setBundle(next);
-    showToast('রিচার্জ অনুরোধ জমা হয়েছে। অ্যাডমিন কনফার্ম করলে ব্যালেন্স যোগ হবে।');
+    showToast('Deposit request submitted. Balance will update after admin confirmation.');
   };
 
   const handleWithdrawSubmit = async (payload: { amount: number; password: string }) => {
-    const next = await submitWithdraw(payload);
-    if (isVerifiedFirebaseUser(firebaseUser)) {
+    if (isVerifiedFirebaseUser(firebaseUser) && bundle) {
+      if (bundle.products.length === 0) {
+        throw new Error('You must activate at least 1 VIP package before withdrawing.');
+      }
+      if (!bundle.user.bankCardVerified || !bundle.user.bankAccountNumber?.trim()) {
+        throw new Error('Please complete your bank card setup before withdrawing.');
+      }
       await createWithdrawalInFirestore(
         firebaseUser.uid,
-        next.user,
+        bundle.user,
         payload.amount,
-        next.transactions[0]?.id
+        undefined,
+        true
       );
+      const updated = await fetchUserBundleFromFirestore(firebaseUser.uid);
+      if (updated) setBundle(updated);
+    } else {
+      const next = await submitWithdraw(payload);
+      setBundle(next);
     }
-    setBundle(next);
     setSubPage('records');
-    showToast(`BDT ${payload.amount.toLocaleString('en-US')} উত্তোলনের অনুরোধ জমা হয়েছে।`);
+    showToast(`Withdrawal request for BDT ${payload.amount.toLocaleString('en-US')} submitted.`);
   };
 
   const handleSaveBankCard = async (payload: {
@@ -414,24 +513,40 @@ export default function App() {
     bankName: PayoutMethod;
     bankAccountNumber: string;
   }) => {
-    const next = await saveBankCard(payload);
     if (isVerifiedFirebaseUser(firebaseUser)) {
       await syncBankCardToFirestore(firebaseUser.uid, payload);
+      const updated = await fetchUserBundleFromFirestore(firebaseUser.uid);
+      if (updated) setBundle(updated);
+    } else {
+      const next = await saveBankCard(payload);
+      setBundle(next);
     }
-    setBundle(next);
-    showToast('ব্যাংক কার্ড সফলভাবে সেভ হয়েছে।');
+    showToast('Bank card saved successfully.');
   };
 
   const handleClaimSalary = async () => {
-    const next = await claimDailySalary();
-    setBundle(next);
-    showToast('দৈনিক বেতন বোনাস আপনার উত্তোলন ব্যালেন্সে যোগ হয়েছে।');
+    if (isVerifiedFirebaseUser(firebaseUser) && bundle) {
+      const validCount = bundle.team.filter((m) => m.validVip).length;
+      await claimDailySalaryInFirestore(firebaseUser.uid, validCount);
+      const updated = await fetchUserBundleFromFirestore(firebaseUser.uid);
+      if (updated) setBundle(updated);
+    } else {
+      const next = await claimDailySalary();
+      setBundle(next);
+    }
+    showToast('Daily salary bonus added to your withdrawal balance.');
   };
 
   const handleRedeemGift = async (code: string) => {
-    const next = await redeemGiftCode(code);
-    setBundle(next);
-    showToast(`গিফট কোড ${code.toUpperCase()} সফলভাবে রিডিম হয়েছে।`);
+    if (isVerifiedFirebaseUser(firebaseUser)) {
+      await redeemGiftCodeInFirestore(firebaseUser.uid, code);
+      const updated = await fetchUserBundleFromFirestore(firebaseUser.uid);
+      if (updated) setBundle(updated);
+    } else {
+      const next = await redeemGiftCode(code);
+      setBundle(next);
+    }
+    showToast(`Gift code ${code.toUpperCase()} redeemed successfully.`);
   };
 
   const handleUpdateAccount = async (payload: {
@@ -440,12 +555,15 @@ export default function App() {
     payoutAccount?: string;
     newPassword?: string;
   }) => {
-    const next = await updateAccountDetails(payload);
     if (isVerifiedFirebaseUser(firebaseUser)) {
       await syncAccountDetailsToFirestore(firebaseUser.uid, payload);
+      const updated = await fetchUserBundleFromFirestore(firebaseUser.uid);
+      if (updated) setBundle(updated);
+    } else {
+      const next = await updateAccountDetails(payload);
+      setBundle(next);
     }
-    setBundle(next);
-    showToast('অ্যাকাউন্ট সেটিংস সেভ হয়েছে।');
+    showToast('Account settings saved.');
   };
 
   if (isAdminRoute) {
@@ -465,7 +583,7 @@ export default function App() {
       <div className="min-h-screen bg-[#081123] text-white flex items-center justify-center">
         <div className="text-center space-y-2">
           <div className="w-8 h-8 rounded-full border-2 border-slate-700 border-t-sky-400 animate-spin mx-auto" />
-          <p className="text-xs text-slate-400">NexasWorld লোড হচ্ছে...</p>
+          <p className="text-xs text-slate-400">Loading {appConfig.siteName}...</p>
         </div>
       </div>
     );
@@ -475,6 +593,9 @@ export default function App() {
     return (
       <div className="min-h-screen bg-[#081123] text-slate-50">
         <AuthView
+          siteName={appConfig.siteName}
+          logoUrl={appConfig.logoUrl}
+          registrationBonus={appConfig.registrationBonus}
           onLogin={handleLogin}
           onRegister={handleRegister}
           onGoogleLogin={handleGoogleLogin}
@@ -496,6 +617,8 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#081123] text-slate-50 pb-24 md:pb-12">
       <TopHeader
+        siteName={appConfig.siteName}
+        logoUrl={appConfig.logoUrl}
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
         onOpenMenu={() => setMenuOpen(true)}
@@ -517,6 +640,7 @@ export default function App() {
           <WithdrawView
             user={bundle.user}
             products={safeProducts}
+            requirePassword={!isVerifiedFirebaseUser(firebaseUser)}
             onBack={() => setSubPage(null)}
             onGoToPlans={() => {
               setSubPage(null);
@@ -542,6 +666,7 @@ export default function App() {
         ) : activeTab === 'home' ? (
           <HomeView
             plans={appConfig.vipPlans}
+            banners={appConfig.heroBanners}
             onSelectPlan={handleSelectPlan}
             onOpenRecharge={() => setSubPage('recharge')}
             onOpenWithdraw={() => setSubPage('withdraw')}
@@ -576,6 +701,7 @@ export default function App() {
 
       {menuOpen && (
         <SideMenuDrawer
+          siteName={appConfig.siteName}
           user={bundle.user}
           onClose={() => setMenuOpen(false)}
           onNavigateTab={handleSelectTab}
@@ -631,6 +757,7 @@ export default function App() {
 
       {showTelegramPopup && (
         <TelegramJoinModal
+          siteName={appConfig.siteName}
           telegramGroupUrl={appConfig.telegramGroupUrl}
           supportUrl={appConfig.supportUrl}
           welcomeNotice={appConfig.welcomeNotice}

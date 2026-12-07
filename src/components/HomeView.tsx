@@ -1,51 +1,49 @@
 import { useEffect, useState } from 'react';
 import { Banknote, Headphones, Wallet } from 'lucide-react';
-import { HERO_BANNER_IMAGE, VIP_PLANS } from '../data/plans';
-import type { VipPlan } from '../types';
+import { DEFAULT_HERO_BANNERS, HERO_BANNER_IMAGE, VIP_PLANS } from '../data/plans';
+import type { HeroBanner, VipPlan } from '../types';
 import { VipPlanCard } from './VipPlanCard';
 
 interface HomeViewProps {
   plans?: VipPlan[];
+  banners?: HeroBanner[];
   onSelectPlan: (plan: VipPlan) => void;
   onOpenRecharge: () => void;
   onOpenWithdraw: () => void;
   onOpenSupport: () => void;
 }
 
-const SLIDES = [
-  {
-    title: 'আজই বিনিয়োগ করুন\nআগামীকাল আয় করুন',
-    subtitle: 'দৈনিক অটোমেটেড VIP রিটার্ন',
-  },
-  {
-    title: 'দ্রুত ডিপোজিট এবং\nসহজ উত্তোলন',
-    subtitle: 'bKash, Nagad এবং USDT সাপোর্টেড',
-  },
-  {
-    title: '3-স্তরের টিম\nরেফারেল পুরস্কার',
-    subtitle: 'লেভেল 1-এ 25% পর্যন্ত কমিশন',
-  },
-];
-
 export function HomeView({
   plans,
+  banners,
   onSelectPlan,
   onOpenRecharge,
   onOpenWithdraw,
   onOpenSupport,
 }: HomeViewProps) {
   const activePlans = plans && plans.length > 0 ? plans : VIP_PLANS;
+  const activeBanners = banners && banners.length > 0 ? banners : DEFAULT_HERO_BANNERS;
   const [slideIndex, setSlideIndex] = useState(0);
   const [bannerError, setBannerError] = useState(false);
 
+  const safeIndex = slideIndex % activeBanners.length;
+  const currentSlide = activeBanners[safeIndex] || DEFAULT_HERO_BANNERS[0];
+
   useEffect(() => {
+    setSlideIndex(0);
+  }, [activeBanners.length]);
+
+  useEffect(() => {
+    setBannerError(false);
+  }, [currentSlide.imageUrl]);
+
+  useEffect(() => {
+    if (activeBanners.length <= 1) return;
     const timer = setInterval(() => {
-      setSlideIndex((prev) => (prev + 1) % SLIDES.length);
+      setSlideIndex((prev) => (prev + 1) % activeBanners.length);
     }, 4500);
     return () => clearInterval(timer);
-  }, []);
-
-  const currentSlide = SLIDES[slideIndex];
+  }, [activeBanners.length]);
 
   return (
     <div className="space-y-4 sm:space-y-6">
@@ -53,8 +51,8 @@ export function HomeView({
       <section className="relative rounded-2xl overflow-hidden border border-slate-800 bg-[#0D1528] h-[160px] sm:h-[220px] flex items-center">
         {!bannerError ? (
           <img
-            src={HERO_BANNER_IMAGE}
-            alt="রেসিং কার ব্যানার"
+            src={currentSlide.imageUrl || HERO_BANNER_IMAGE}
+            alt={currentSlide.title}
             referrerPolicy="no-referrer"
             onError={() => setBannerError(true)}
             className="absolute inset-0 w-full h-full object-cover object-center"
@@ -75,14 +73,14 @@ export function HomeView({
         </div>
 
         <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5">
-          {SLIDES.map((_, idx) => (
+          {activeBanners.map((b, idx) => (
             <button
-              key={idx}
+              key={b.id || idx}
               type="button"
-              aria-label={`স্লাইড ${idx + 1}`}
+              aria-label={`Slide ${idx + 1}`}
               onClick={() => setSlideIndex(idx)}
               className={`h-1.5 rounded-full transition-all ${
-                slideIndex === idx ? 'w-4 bg-[#FACC15]' : 'w-1.5 bg-white/50'
+                safeIndex === idx ? 'w-4 bg-[#FACC15]' : 'w-1.5 bg-white/50'
               }`}
             />
           ))}
@@ -90,7 +88,7 @@ export function HomeView({
       </section>
 
       {/* 3 Quick Action Tiles */}
-      <section aria-label="দ্রুত অ্যাকশন" className="grid grid-cols-3 gap-2.5 sm:gap-4">
+      <section aria-label="Quick actions" className="grid grid-cols-3 gap-2.5 sm:gap-4">
         <button
           type="button"
           onClick={onOpenRecharge}
@@ -99,7 +97,7 @@ export function HomeView({
           <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0EA5E9] to-[#2563EB] text-white flex items-center justify-center shadow-md shadow-sky-950/50">
             <Wallet className="w-5 h-5" />
           </span>
-          <span className="text-xs font-medium text-slate-100 whitespace-nowrap">রিচার্জ</span>
+          <span className="text-xs font-medium text-slate-100 whitespace-nowrap">Recharge</span>
         </button>
 
         <button
@@ -110,7 +108,7 @@ export function HomeView({
           <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0EA5E9] to-[#2563EB] text-white flex items-center justify-center shadow-md shadow-sky-950/50">
             <Banknote className="w-5 h-5" />
           </span>
-          <span className="text-xs font-medium text-slate-100 whitespace-nowrap">উত্তোলন</span>
+          <span className="text-xs font-medium text-slate-100 whitespace-nowrap">Withdraw</span>
         </button>
 
         <button
@@ -122,13 +120,13 @@ export function HomeView({
             <Headphones className="w-5 h-5" />
           </span>
           <span className="text-xs font-medium text-slate-100 text-center leading-tight">
-            কাস্টমার সার্ভিস
+            Customer Service
           </span>
         </button>
       </section>
 
       {/* VIP Investment Plans Grid */}
-      <section aria-label="VIP বিনিয়োগ প্ল্যান" className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+      <section aria-label="VIP Investment Plans" className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
         {activePlans.map((plan) => (
           <VipPlanCard key={plan.id} plan={plan} onSelectPlan={onSelectPlan} />
         ))}

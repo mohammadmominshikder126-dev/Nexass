@@ -5,10 +5,12 @@ import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
-import { GIFT_CODE_CATALOG, VIP_PLANS } from './src/data/plans.ts';
+import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
+import { createDefaultPublicConfig, GIFT_CODE_CATALOG, VIP_PLANS } from './src/data/plans.ts';
 import type {
   AdminDepositRequest,
   AdminWithdrawRequest,
+  HeroBanner,
   PaymentNumberEntry,
   PayoutMethod,
   PublicAppConfig,
@@ -25,7 +27,8 @@ const __dirname = path.dirname(__filename);
 
 const DATA_DIR = path.resolve(__dirname, '.data');
 const DB_FILE = path.join(DATA_DIR, 'nexasworld-db.json');
-const ADMIN_PASSCODE = process.env.ADMIN_PASSCODE || 'admin123';
+const ADMIN_PASSCODE = process.env.ADMIN_PASSCODE || '';
+const BOOTSTRAP_ADMIN_EMAIL = 'nexasworld5@gmail.com';
 
 interface StoredUser extends UserProfile {
   passwordHash: string;
@@ -64,47 +67,6 @@ function maskPhone(phone: string): string {
   return `${phone.slice(0, 6)}****${phone.slice(-3)}`;
 }
 
-function createDefaultConfig(): PublicAppConfig {
-  return {
-    telegramGroupUrl: 'https://t.me/nexasworld_official',
-    supportUrl: 'https://t.me/nexasworld_support',
-    welcomeNotice:
-      'অফিসিয়াল টেলিগ্রাম গ্রুপে জয়েন করুন এবং যেকোনো ডিপোজিট বা উত্তোলন সহায়তার জন্য সাপোর্টে যোগাযোগ করুন।',
-    registrationBonus: 150,
-    paymentNumbers: [
-      {
-        id: 'pn_bk_1',
-        method: 'bKash',
-        channelLabel: 'GOPAY-BK',
-        number: '01964115795',
-        typeLabel: 'পার্সোনাল (সেন্ড মানি)',
-      },
-      {
-        id: 'pn_ng_1',
-        method: 'Nagad',
-        channelLabel: 'GOPAY-NG',
-        number: '01964115795',
-        typeLabel: 'পার্সোনাল (সেন্ড মানি)',
-      },
-      {
-        id: 'pn_usdt_1',
-        method: 'USDT',
-        channelLabel: 'USDT-TRC20',
-        number: 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE',
-        typeLabel: 'TRC20 ওয়ালেট',
-      },
-      {
-        id: 'pn_usdt_2',
-        method: 'USDT',
-        channelLabel: 'USDT-BEP20',
-        number: '0x94F2bA8c0149E72d18c48A3091B622F911a084E2',
-        typeLabel: 'BEP20 ওয়ালেট',
-      },
-    ],
-    vipPlans: VIP_PLANS.map((p) => ({ ...p })),
-  };
-}
-
 function createSeedDatabase(): DatabaseSchema {
   return {
     users: {},
@@ -114,7 +76,7 @@ function createSeedDatabase(): DatabaseSchema {
     team: {},
     deposits: [],
     withdrawals: [],
-    config: createDefaultConfig(),
+    config: createDefaultPublicConfig(),
   };
 }
 
@@ -127,28 +89,48 @@ function loadDatabase(): DatabaseSchema {
       const raw = fs.readFileSync(DB_FILE, 'utf-8');
       const parsed = JSON.parse(raw) as Partial<DatabaseSchema>;
       const seeded = createSeedDatabase();
-      // Backfill new schema keys seamlessly if an older DB exists
       const users: Record<string, StoredUser> = {};
       for (const [id, u] of Object.entries(parsed.users || seeded.users)) {
         if (id === 'usr_demo_83100') continue;
         users[id] = {
           ...u,
+          fullName: u.fullName === 'Nexas সদস্য' ? 'Nexas Member' : u.fullName,
           bankHolderName: u.bankHolderName ?? u.fullName ?? '',
           bankName: u.bankName ?? u.payoutMethod ?? 'bKash',
           bankAccountNumber: u.bankAccountNumber ?? u.payoutAccount ?? '',
           bankCardVerified: u.bankCardVerified ?? Boolean(u.payoutAccount),
         };
       }
-      const cfg = parsed.config || createDefaultConfig();
+      const defaults = createDefaultPublicConfig();
+      const rawCfg = (parsed.config || {}) as Partial<PublicAppConfig>;
+      const cfg: PublicAppConfig = {
+        ...defaults,
+        ...rawCfg,
+        siteName: rawCfg.siteName?.trim() || defaults.siteName,
+        logoUrl: typeof rawCfg.logoUrl === 'string' ? rawCfg.logoUrl : defaults.logoUrl,
+        heroBanners:
+          Array.isArray(rawCfg.heroBanners) && rawCfg.heroBanners.length > 0
+            ? rawCfg.heroBanners
+            : defaults.heroBanners,
+        welcomeNotice:
+          !rawCfg.welcomeNotice || /[\u0980-\u09FF]/.test(rawCfg.welcomeNotice)
+            ? defaults.welcomeNotice
+            : rawCfg.welcomeNotice,
+      };
       if (Array.isArray(cfg.paymentNumbers)) {
         cfg.paymentNumbers = cfg.paymentNumbers.map((pn) => {
+          const cleanType = /[\u0980-\u09FF]/.test(pn.typeLabel || '')
+            ? pn.method === 'USDT'
+              ? `${pn.channelLabel} Wallet`
+              : 'Personal (Send Money)'
+            : pn.typeLabel;
           if (
             (pn.id === 'pn_bk_1' && pn.number === '01580607823') ||
             (pn.id === 'pn_ng_1' && pn.number === '01844201938')
           ) {
-            return { ...pn, number: '01964115795', typeLabel: 'পার্সোনাল (সেন্ড মানি)' };
+            return { ...pn, number: '01964115795', typeLabel: cleanType };
           }
-          return pn;
+          return { ...pn, typeLabel: cleanType };
         });
       }
       if (!Array.isArray(cfg.vipPlans) || cfg.vipPlans.length === 0) {
@@ -196,7 +178,6 @@ function saveDatabase(db: DatabaseSchema): void {
 
 const db = loadDatabase();
 
-// Live SSE subscribers for instant admin-to-user sync
 const sseClients = new Set<express.Response>();
 
 function broadcastSync(reason: string): void {
@@ -242,9 +223,61 @@ function getAuthenticatedUserId(req: express.Request): { userId: string; token: 
   return { userId, token };
 }
 
-function isAdminAuthorized(req: express.Request): boolean {
+const verifiedAdminTokenCache = new Map<string, { email: string; expiresAt: number }>();
+
+async function verifyAdminRequest(req: express.Request): Promise<boolean> {
   const key = req.headers['x-admin-key'];
-  return typeof key === 'string' && key === ADMIN_PASSCODE;
+  if (ADMIN_PASSCODE && typeof key === 'string' && key === ADMIN_PASSCODE) {
+    return true;
+  }
+
+  const authHeader = req.headers.authorization || '';
+  const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!idToken) return false;
+
+  const cached = verifiedAdminTokenCache.get(idToken);
+  if (cached && cached.expiresAt > Date.now()) {
+    return true;
+  }
+
+  try {
+    const resp = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${firebaseConfig.apiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      }
+    );
+    if (!resp.ok) return false;
+    const payload = (await resp.json()) as {
+      users?: { email?: string; emailVerified?: boolean; localId?: string }[];
+    };
+    const account = payload.users?.[0];
+    if (!account || !account.emailVerified || !account.email) return false;
+
+    const isBootstrap = account.email.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
+    let isListedAdmin = false;
+    if (!isBootstrap && account.localId) {
+      // Check Firestore admins/{uid} via REST API
+      const adminDocUrl = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}/documents/admins/${account.localId}`;
+      const admRes = await fetch(adminDocUrl, {
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      isListedAdmin = admRes.ok;
+    }
+
+    if (isBootstrap || isListedAdmin) {
+      verifiedAdminTokenCache.set(idToken, {
+        email: account.email,
+        expiresAt: Date.now() + 5 * 60 * 1000,
+      });
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
 }
 
 async function startServer() {
@@ -283,13 +316,13 @@ async function startServer() {
   app.post('/api/auth/login', (req, res) => {
     const { phone, password } = req.body as { phone?: string; password?: string };
     if (!phone || !password) {
-      res.status(400).json({ error: 'মোবাইল নম্বর এবং পাসওয়ার্ড দিন।' });
+      res.status(400).json({ error: 'Please enter your mobile number and password.' });
       return;
     }
     const normalized = normalizePhone(phone);
     const matched = Object.values(db.users).find((u) => u.phone === normalized);
     if (!matched || matched.passwordHash !== hashPassword(password)) {
-      res.status(401).json({ error: 'মোবাইল নম্বর বা পাসওয়ার্ড সঠিক নয়।' });
+      res.status(401).json({ error: 'Invalid mobile number or password.' });
       return;
     }
     const token = 'tok_' + crypto.randomBytes(16).toString('hex');
@@ -306,13 +339,13 @@ async function startServer() {
       referralCode?: string;
     };
     if (!phone || !password || password.length < 4) {
-      res.status(400).json({ error: 'সঠিক মোবাইল নম্বর এবং কমপক্ষে 4 অক্ষরের পাসওয়ার্ড দিন।' });
+      res.status(400).json({ error: 'Please enter a valid mobile number and password (min 4 characters).' });
       return;
     }
     const normalized = normalizePhone(phone);
     const existing = Object.values(db.users).find((u) => u.phone === normalized);
     if (existing) {
-      res.status(409).json({ error: 'এই মোবাইল নম্বরটি ইতিমধ্যে নিবন্ধিত আছে।' });
+      res.status(409).json({ error: 'This mobile number is already registered.' });
       return;
     }
 
@@ -329,7 +362,7 @@ async function startServer() {
     const newUser: StoredUser = {
       id: userId,
       phone: normalized,
-      fullName: fullName?.trim() || 'Nexas সদস্য',
+      fullName: fullName?.trim() || 'Nexas Member',
       referralCode: newCode,
       referredBy: referrer?.id,
       rechargeBalance: regBonus,
@@ -355,7 +388,7 @@ async function startServer() {
         type: 'Registration Bonus',
         amount: regBonus,
         status: 'Completed',
-        note: `নিবন্ধন বোনাস ${regBonus} BDT`,
+        note: `Registration bonus ${regBonus} BDT`,
         createdAt: newUser.createdAt,
       },
     ];
@@ -419,7 +452,7 @@ async function startServer() {
     };
     const cleanUid = uid?.replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 128);
     if (!cleanUid || cleanUid.length < 4) {
-      res.status(400).json({ error: 'সঠিক Google অ্যাকাউন্ট তথ্য পাওয়া যায়নি।' });
+      res.status(400).json({ error: 'Valid Google account information was not found.' });
       return;
     }
 
@@ -437,8 +470,9 @@ async function startServer() {
       existingUser = {
         id: cleanUid,
         phone: safePhone,
-        fullName: displayName?.trim().slice(0, 100) || email?.split('@')[0] || 'Nexas সদস্য',
-        referralCode: newCode.length >= 4 ? newCode : `NXW${Math.floor(10000 + Math.random() * 89999)}`,
+        fullName: displayName?.trim().slice(0, 100) || email?.split('@')[0] || 'Nexas Member',
+        referralCode:
+          newCode.length >= 4 ? newCode : `NXW${Math.floor(10000 + Math.random() * 89999)}`,
         referredBy: referrer?.id,
         rechargeBalance: regBonus,
         withdrawalBalance: 0,
@@ -463,7 +497,7 @@ async function startServer() {
           type: 'Registration Bonus',
           amount: regBonus,
           status: 'Completed',
-          note: `Google নিবন্ধন বোনাস ${regBonus} BDT`,
+          note: `Google registration bonus ${regBonus} BDT`,
           createdAt: existingUser.createdAt,
         },
       ];
@@ -490,7 +524,6 @@ async function startServer() {
     res.json(buildBundle(existingUser.id, token));
   });
 
-  // Deposit submission creates a Pending Deposit for Admin confirmation
   app.post('/api/recharge', (req, res) => {
     const auth = getAuthenticatedUserId(req);
     if (!auth) {
@@ -506,12 +539,12 @@ async function startServer() {
     };
     const numericAmount = Number(amount);
     if (!Number.isFinite(numericAmount) || numericAmount < 300) {
-      res.status(400).json({ error: 'সর্বনিম্ন রিচার্জ পরিমাণ 300 BDT।' });
+      res.status(400).json({ error: 'Minimum recharge amount is 300 BDT.' });
       return;
     }
     const cleanTxId = txId?.trim();
     if (!cleanTxId || cleanTxId.length < 4) {
-      res.status(400).json({ error: 'TrxID অবশ্যই পূরণ করতে হবে!' });
+      res.status(400).json({ error: 'Transaction ID (TrxID) is required.' });
       return;
     }
 
@@ -542,7 +575,7 @@ async function startServer() {
       channel: depositReq.channel,
       txId: cleanTxId,
       status: 'Processing',
-      note: `${depositReq.method} (${depositReq.channel}) সেন্ড মানি · TrxID ${cleanTxId} (অ্যাডমিন যাচাইয়ের অপেক্ষায়)`,
+      note: `${depositReq.method} (${depositReq.channel}) Send Money · TrxID ${cleanTxId} (Pending Admin Review)`,
       createdAt: depositReq.createdAt,
     };
     db.transactions[auth.userId].unshift(txn);
@@ -551,11 +584,10 @@ async function startServer() {
     res.json(buildBundle(auth.userId, auth.token));
   });
 
-  // Withdraw enforces: 1) Active/purchased VIP package required, 2) Bank Card setup required
   app.post('/api/withdraw', (req, res) => {
     const auth = getAuthenticatedUserId(req);
     if (!auth) {
-      res.status(401).json({ error: 'অনুগ্রহ করে আগে লগইন করুন।' });
+      res.status(401).json({ error: 'Please sign in first.' });
       return;
     }
     const user = db.users[auth.userId];
@@ -563,14 +595,14 @@ async function startServer() {
 
     if (userProducts.length === 0) {
       res.status(400).json({
-        error: 'উত্তোলন করতে হলে আগে রিচার্জ করে কমপক্ষে 1 টি VIP প্যাকেজ কিনতে হবে।',
+        error: 'You must recharge and activate at least 1 VIP package before withdrawing.',
       });
       return;
     }
 
     if (!user.bankCardVerified || !user.bankAccountNumber?.trim()) {
       res.status(400).json({
-        error: 'উত্তোলন করার আগে আপনার ব্যাংক কার্ড সেটআপ সম্পন্ন করুন।',
+        error: 'Please complete your bank card setup before withdrawing.',
       });
       return;
     }
@@ -581,15 +613,15 @@ async function startServer() {
     };
     const numericAmount = Number(amount);
     if (!Number.isFinite(numericAmount) || numericAmount < 200) {
-      res.status(400).json({ error: 'সর্বনিম্ন উত্তোলন 200 BDT।' });
+      res.status(400).json({ error: 'Minimum withdrawal amount is 200 BDT.' });
       return;
     }
     if (numericAmount > user.withdrawalBalance) {
-      res.status(400).json({ error: 'উত্তোলন ব্যালেন্স পর্যাপ্ত নয়।' });
+      res.status(400).json({ error: 'Insufficient withdrawal balance.' });
       return;
     }
     if (!password || user.passwordHash !== hashPassword(password)) {
-      res.status(403).json({ error: 'অ্যাকাউন্টের পাসওয়ার্ড সঠিক নয়।' });
+      res.status(403).json({ error: 'Incorrect account password.' });
       return;
     }
 
@@ -619,7 +651,7 @@ async function startServer() {
       method: user.payoutMethod,
       accountRef: user.bankAccountNumber,
       status: 'Processing',
-      note: `${user.bankName} (${user.bankAccountNumber}) নম্বরে উত্তোলন অনুরোধ`,
+      note: `Withdrawal request to ${user.bankName} (${user.bankAccountNumber})`,
       createdAt,
     };
     db.transactions[auth.userId].unshift(txn);
@@ -640,7 +672,7 @@ async function startServer() {
       bankAccountNumber?: string;
     };
     if (!bankHolderName?.trim() || !bankName || !bankAccountNumber?.trim()) {
-      res.status(400).json({ error: 'অ্যাকাউন্ট হোল্ডারের নাম, ব্যাংক/মেথড এবং নম্বর দিন।' });
+      res.status(400).json({ error: 'Please provide account holder name, payment method, and account number.' });
       return;
     }
     const user = db.users[auth.userId];
@@ -673,7 +705,7 @@ async function startServer() {
     const user = db.users[auth.userId];
     if (user.rechargeBalance < plan.price) {
       res.status(400).json({
-        error: `রিচার্জ ব্যালেন্স পর্যাপ্ত নয়। প্রয়োজন ${plan.price.toLocaleString()} BDT।`,
+        error: `Insufficient recharge balance. Required: ${plan.price.toLocaleString('en-US')} BDT.`,
       });
       return;
     }
@@ -690,7 +722,7 @@ async function startServer() {
       totalIncome: plan.totalIncome,
       validityDays: plan.validityDays,
       daysClaimed: 0,
-      lastClaimedAt: nowIso, // Starts 24-hour cycle reminder from purchase
+      lastClaimedAt: nowIso,
       purchasedAt: nowIso,
       image: plan.image,
       status: 'Active',
@@ -702,7 +734,7 @@ async function startServer() {
       type: 'Investment',
       amount: plan.price,
       status: 'Completed',
-      note: `${plan.tier} সক্রিয় হয়েছে — ${plan.modelName}`,
+      note: `${plan.tier} activated — ${plan.modelName}`,
       createdAt: nowIso,
     });
 
@@ -728,7 +760,7 @@ async function startServer() {
         type: 'Referral Bonus',
         amount: commission,
         status: 'Completed',
-        note: `লেভেল ${lvl + 1} কমিশন (${rates[lvl] * 100}%) · ${maskPhone(user.phone)}`,
+        note: `Level ${lvl + 1} commission (${rates[lvl] * 100}%) · ${maskPhone(user.phone)}`,
         createdAt: nowIso,
       });
       currentRefId = upline.referredBy;
@@ -739,22 +771,21 @@ async function startServer() {
     res.json(buildBundle(auth.userId, auth.token));
   });
 
-  // 24-hour cycle claim check
   app.post('/api/products/claim', (req, res) => {
     const auth = getAuthenticatedUserId(req);
     if (!auth) {
-      res.status(401).json({ error: 'অনুগ্রহ করে আগে লগইন করুন।' });
+      res.status(401).json({ error: 'Please sign in first.' });
       return;
     }
     const { productId } = req.body as { productId?: string };
     const products = db.products[auth.userId] || [];
     const product = products.find((p) => p.id === productId);
     if (!product) {
-      res.status(404).json({ error: 'পণ্যটি পাওয়া যায়নি।' });
+      res.status(404).json({ error: 'Product not found.' });
       return;
     }
     if (product.status === 'Completed' || product.daysClaimed >= product.validityDays) {
-      res.status(400).json({ error: `এই প্ল্যানের ${product.validityDays} দিনের মেয়াদ সম্পন্ন হয়েছে।` });
+      res.status(400).json({ error: `This plan's ${product.validityDays}-day validity has completed.` });
       return;
     }
 
@@ -765,7 +796,7 @@ async function startServer() {
       if (Number.isFinite(lastMs) && diffMs < 24 * 3600 * 1000) {
         const remHours = Math.ceil((24 * 3600 * 1000 - diffMs) / 3600000);
         res.status(400).json({
-          error: `24 ঘণ্টা পূর্ণ হয়নি। প্রায় ${remHours} ঘণ্টা পর আবার ক্লেইম করতে পারবেন।`,
+          error: `24-hour cycle not completed. Please wait approximately ${remHours} hour(s).`,
         });
         return;
       }
@@ -785,7 +816,7 @@ async function startServer() {
       type: 'Daily Income',
       amount: product.dailyIncome,
       status: 'Completed',
-      note: `${product.tier} দৈনিক আয় (দিন ${product.daysClaimed}/${product.validityDays})`,
+      note: `${product.tier} Daily Income (Day ${product.daysClaimed}/${product.validityDays})`,
       createdAt: product.lastClaimedAt,
     });
 
@@ -796,13 +827,13 @@ async function startServer() {
   app.post('/api/salary/claim', (req, res) => {
     const auth = getAuthenticatedUserId(req);
     if (!auth) {
-      res.status(401).json({ error: 'অনুগ্রহ করে আগে লগইন করুন।' });
+      res.status(401).json({ error: 'Please sign in first.' });
       return;
     }
     const user = db.users[auth.userId];
     const today = todayIsoDate();
     if (user.lastSalaryClaimDate === today) {
-      res.status(400).json({ error: 'আজকের দৈনিক বেতন ইতিমধ্যে নেওয়া হয়েছে।' });
+      res.status(400).json({ error: 'Today’s daily salary has already been claimed.' });
       return;
     }
     const validTeamCount = (db.team[auth.userId] || []).filter((m) => m.validVip).length;
@@ -814,7 +845,7 @@ async function startServer() {
       type: 'Daily Salary',
       amount: bonus,
       status: 'Completed',
-      note: `দৈনিক বেতন বোনাস (${validTeamCount} জন বৈধ রেফারেল)`,
+      note: `Daily salary bonus (${validTeamCount} valid referrals)`,
       createdAt: new Date().toISOString(),
     });
     saveDatabase(db);
@@ -824,19 +855,19 @@ async function startServer() {
   app.post('/api/gift/redeem', (req, res) => {
     const auth = getAuthenticatedUserId(req);
     if (!auth) {
-      res.status(401).json({ error: 'অনুগ্রহ করে আগে লগইন করুন।' });
+      res.status(401).json({ error: 'Please sign in first.' });
       return;
     }
     const { code } = req.body as { code?: string };
     const normalized = code?.trim().toUpperCase() || '';
     const gift = GIFT_CODE_CATALOG[normalized];
     if (!gift) {
-      res.status(404).json({ error: 'গিফট কোডটি সঠিক নয় বা মেয়াদ শেষ হয়েছে।' });
+      res.status(404).json({ error: 'Invalid or expired gift code.' });
       return;
     }
     const user = db.users[auth.userId];
     if (user.redeemedCodes.includes(normalized)) {
-      res.status(400).json({ error: 'আপনি ইতিমধ্যে এই গিফট কোডটি ব্যবহার করেছেন।' });
+      res.status(400).json({ error: 'You have already redeemed this gift code.' });
       return;
     }
     user.redeemedCodes.push(normalized);
@@ -846,7 +877,7 @@ async function startServer() {
       type: 'Gift Code',
       amount: gift.amount,
       status: 'Completed',
-      note: `গিফট কোড ${normalized} রিডিম হয়েছে`,
+      note: `Gift code ${normalized} redeemed`,
       createdAt: new Date().toISOString(),
     });
     saveDatabase(db);
@@ -885,20 +916,11 @@ async function startServer() {
   });
 
   // =========================================================================
-  // ADMIN PANEL API ROUTES (Separate /admin route, live broadcast to users)
+  // ADMIN PANEL API ROUTES (Verified via Firebase Admin ID Token)
   // =========================================================================
-  app.post('/api/admin/login', (req, res) => {
-    const { passcode } = req.body as { passcode?: string };
-    if (!passcode || passcode !== ADMIN_PASSCODE) {
-      res.status(401).json({ error: 'ভুল অ্যাডমিন পাসকোড।' });
-      return;
-    }
-    res.json({ ok: true });
-  });
-
-  app.get('/api/admin/overview', (req, res) => {
-    if (!isAdminAuthorized(req)) {
-      res.status(401).json({ error: 'Admin authorization required' });
+  app.get('/api/admin/overview', async (req, res) => {
+    if (!(await verifyAdminRequest(req))) {
+      res.status(401).json({ error: 'Admin authorization required.' });
       return;
     }
     const allUsers = Object.values(db.users).map((u) => ({
@@ -923,9 +945,9 @@ async function startServer() {
     });
   });
 
-  app.post('/api/admin/users/balance', (req, res) => {
-    if (!isAdminAuthorized(req)) {
-      res.status(401).json({ error: 'Admin authorization required' });
+  app.post('/api/admin/users/balance', async (req, res) => {
+    if (!(await verifyAdminRequest(req))) {
+      res.status(401).json({ error: 'Admin authorization required.' });
       return;
     }
     const { userId, walletType, action, amount, reason } = req.body as {
@@ -937,12 +959,12 @@ async function startServer() {
     };
     const user = userId ? db.users[userId] : undefined;
     if (!user) {
-      res.status(404).json({ error: 'ইউজার পাওয়া যায়নি।' });
+      res.status(404).json({ error: 'User not found.' });
       return;
     }
     const num = Number(amount);
     if (!Number.isFinite(num) || num <= 0) {
-      res.status(400).json({ error: 'সঠিক অ্যামাউন্ট দিন।' });
+      res.status(400).json({ error: 'Please enter a valid amount.' });
       return;
     }
 
@@ -968,9 +990,7 @@ async function startServer() {
       status: 'Completed',
       note:
         reason?.trim() ||
-        `অ্যাডমিন ${walletType === 'withdrawal' ? 'উত্তোলন' : 'রিচার্জ'} ব্যালেন্স ${
-          action === 'deduct' ? 'কেটে নিয়েছেন' : 'যোগ করেছেন'
-        }`,
+        `Admin ${action === 'deduct' ? 'deducted' : 'added'} ${walletType} balance`,
       createdAt: new Date().toISOString(),
     });
 
@@ -979,18 +999,18 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  app.post('/api/admin/deposits/:id/confirm', (req, res) => {
-    if (!isAdminAuthorized(req)) {
-      res.status(401).json({ error: 'অ্যাডমিন অনুমোদন প্রয়োজন' });
+  app.post('/api/admin/deposits/:id/confirm', async (req, res) => {
+    if (!(await verifyAdminRequest(req))) {
+      res.status(401).json({ error: 'Admin authorization required.' });
       return;
     }
     const dep = db.deposits.find((d) => d.id === req.params.id);
     if (!dep) {
-      res.status(404).json({ error: 'ডিপোজিট পাওয়া যায়নি' });
+      res.status(404).json({ error: 'Deposit not found.' });
       return;
     }
     if (dep.status !== 'Pending') {
-      res.status(400).json({ error: 'ডিপোজিট ইতিমধ্যে প্রসেস করা হয়েছে' });
+      res.status(400).json({ error: 'Deposit already processed.' });
       return;
     }
     dep.status = 'Confirmed';
@@ -1001,7 +1021,7 @@ async function startServer() {
       const txn = (db.transactions[user.id] || []).find((t) => t.id === dep.id);
       if (txn) {
         txn.status = 'Completed';
-        txn.note = `কনফার্মড ${dep.method} (${dep.channel}) · TrxID ${dep.txId}`;
+        txn.note = `Confirmed ${dep.method} (${dep.channel}) · TrxID ${dep.txId}`;
       }
     }
     saveDatabase(db);
@@ -1009,39 +1029,39 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  app.post('/api/admin/deposits/:id/reject', (req, res) => {
-    if (!isAdminAuthorized(req)) {
-      res.status(401).json({ error: 'অ্যাডমিন অনুমোদন প্রয়োজন' });
+  app.post('/api/admin/deposits/:id/reject', async (req, res) => {
+    if (!(await verifyAdminRequest(req))) {
+      res.status(401).json({ error: 'Admin authorization required.' });
       return;
     }
     const dep = db.deposits.find((d) => d.id === req.params.id);
     if (!dep) {
-      res.status(404).json({ error: 'ডিপোজিট পাওয়া যায়নি' });
+      res.status(404).json({ error: 'Deposit not found.' });
       return;
     }
     if (dep.status !== 'Pending') {
-      res.status(400).json({ error: 'ডিপোজিট ইতিমধ্যে প্রসেস করা হয়েছে' });
+      res.status(400).json({ error: 'Deposit already processed.' });
       return;
     }
     dep.status = 'Rejected';
     const txn = (db.transactions[dep.userId] || []).find((t) => t.id === dep.id);
     if (txn) {
       txn.status = 'Rejected';
-      txn.note = `বাতিলকৃত ${dep.method} (${dep.channel}) · TrxID ${dep.txId}`;
+      txn.note = `Rejected ${dep.method} (${dep.channel}) · TrxID ${dep.txId}`;
     }
     saveDatabase(db);
     broadcastSync('deposit_rejected');
     res.json({ ok: true });
   });
 
-  app.post('/api/admin/withdrawals/:id/approve', (req, res) => {
-    if (!isAdminAuthorized(req)) {
-      res.status(401).json({ error: 'Admin authorization required' });
+  app.post('/api/admin/withdrawals/:id/approve', async (req, res) => {
+    if (!(await verifyAdminRequest(req))) {
+      res.status(401).json({ error: 'Admin authorization required.' });
       return;
     }
     const wd = db.withdrawals.find((w) => w.id === req.params.id);
     if (!wd) {
-      res.status(404).json({ error: 'Withdrawal not found' });
+      res.status(404).json({ error: 'Withdrawal not found.' });
       return;
     }
     wd.status = 'Approved';
@@ -1054,18 +1074,18 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  app.post('/api/admin/withdrawals/:id/reject', (req, res) => {
-    if (!isAdminAuthorized(req)) {
-      res.status(401).json({ error: 'Admin authorization required' });
+  app.post('/api/admin/withdrawals/:id/reject', async (req, res) => {
+    if (!(await verifyAdminRequest(req))) {
+      res.status(401).json({ error: 'Admin authorization required.' });
       return;
     }
     const wd = db.withdrawals.find((w) => w.id === req.params.id);
     if (!wd) {
-      res.status(404).json({ error: 'Withdrawal not found' });
+      res.status(404).json({ error: 'Withdrawal not found.' });
       return;
     }
     if (wd.status !== 'Processing') {
-      res.status(400).json({ error: 'Already processed' });
+      res.status(400).json({ error: 'Already processed.' });
       return;
     }
     wd.status = 'Rejected';
@@ -1076,54 +1096,43 @@ async function startServer() {
     const txn = (db.transactions[wd.userId] || []).find((t) => t.id === wd.id);
     if (txn) {
       txn.status = 'Rejected';
-      txn.note = `Withdraw refunded by admin (${wd.method})`;
+      txn.note = `Withdrawal rejected & refunded by admin (${wd.method})`;
     }
     saveDatabase(db);
     broadcastSync('withdraw_rejected');
     res.json({ ok: true });
   });
 
-  app.post('/api/admin/payment-numbers', (req, res) => {
-    if (!isAdminAuthorized(req)) {
-      res.status(401).json({ error: 'Admin authorization required' });
+  app.put('/api/admin/settings', async (req, res) => {
+    if (!(await verifyAdminRequest(req))) {
+      res.status(401).json({ error: 'Admin authorization required.' });
       return;
     }
-    const { method, channelLabel, number, typeLabel } = req.body as Partial<PaymentNumberEntry>;
-    if (!method || !channelLabel?.trim() || !number?.trim()) {
-      res.status(400).json({ error: 'মেথড, চ্যানেল এবং পেমেন্ট নম্বর দিন।' });
-      return;
-    }
-    const entry: PaymentNumberEntry = {
-      id: 'pn_' + crypto.randomBytes(4).toString('hex'),
-      method,
-      channelLabel: channelLabel.trim(),
-      number: number.trim(),
-      typeLabel: typeLabel?.trim() || 'Personal (Send Money)',
-    };
-    db.config.paymentNumbers.unshift(entry);
-    saveDatabase(db);
-    broadcastSync('payment_numbers_updated');
-    res.json(db.config);
-  });
+    const {
+      siteName,
+      logoUrl,
+      heroBanners,
+      telegramGroupUrl,
+      supportUrl,
+      welcomeNotice,
+      registrationBonus,
+      paymentNumbers,
+    } = req.body as Partial<PublicAppConfig>;
 
-  app.delete('/api/admin/payment-numbers/:id', (req, res) => {
-    if (!isAdminAuthorized(req)) {
-      res.status(401).json({ error: 'Admin authorization required' });
-      return;
+    if (typeof siteName === 'string' && siteName.trim()) {
+      db.config.siteName = siteName.trim().slice(0, 60);
     }
-    db.config.paymentNumbers = db.config.paymentNumbers.filter((p) => p.id !== req.params.id);
-    saveDatabase(db);
-    broadcastSync('payment_numbers_updated');
-    res.json(db.config);
-  });
-
-  app.put('/api/admin/settings', (req, res) => {
-    if (!isAdminAuthorized(req)) {
-      res.status(401).json({ error: 'Admin authorization required' });
-      return;
+    if (typeof logoUrl === 'string') {
+      db.config.logoUrl = logoUrl.trim().slice(0, 500);
     }
-    const { telegramGroupUrl, supportUrl, welcomeNotice, registrationBonus } =
-      req.body as Partial<PublicAppConfig>;
+    if (Array.isArray(heroBanners)) {
+      db.config.heroBanners = heroBanners.slice(0, 10).map((b: HeroBanner, i: number) => ({
+        id: String(b.id || `banner_${i + 1}`).slice(0, 64),
+        title: String(b.title || '').slice(0, 160),
+        subtitle: String(b.subtitle || '').slice(0, 200),
+        imageUrl: String(b.imageUrl || '').slice(0, 500),
+      }));
+    }
     if (typeof telegramGroupUrl === 'string' && telegramGroupUrl.trim()) {
       db.config.telegramGroupUrl = telegramGroupUrl.trim();
     }
@@ -1136,19 +1145,22 @@ async function startServer() {
     if (typeof registrationBonus === 'number' && registrationBonus >= 0) {
       db.config.registrationBonus = registrationBonus;
     }
+    if (Array.isArray(paymentNumbers)) {
+      db.config.paymentNumbers = paymentNumbers.slice(0, 20) as PaymentNumberEntry[];
+    }
     saveDatabase(db);
     broadcastSync('settings_updated');
     res.json(db.config);
   });
 
-  app.put('/api/admin/plans', (req, res) => {
-    if (!isAdminAuthorized(req)) {
-      res.status(401).json({ error: 'Admin authorization required' });
+  app.put('/api/admin/plans', async (req, res) => {
+    if (!(await verifyAdminRequest(req))) {
+      res.status(401).json({ error: 'Admin authorization required.' });
       return;
     }
     const { vipPlans } = req.body as { vipPlans?: VipPlan[] };
     if (!Array.isArray(vipPlans) || vipPlans.length === 0) {
-      res.status(400).json({ error: 'সঠিক প্ল্যানের তথ্য দিন।' });
+      res.status(400).json({ error: 'Please provide valid plan data.' });
       return;
     }
 
@@ -1159,15 +1171,15 @@ async function startServer() {
       const validityDays = Math.round(Number(p.validityDays));
       const totalIncome = Number(p.totalIncome);
       if (!Number.isFinite(price) || price < 1) {
-        res.status(400).json({ error: `${p.tier} এর দাম কমপক্ষে 1 BDT হতে হবে।` });
+        res.status(400).json({ error: `${p.tier} price must be at least 1 BDT.` });
         return;
       }
       if (!Number.isFinite(dailyIncome) || dailyIncome < 1) {
-        res.status(400).json({ error: `${p.tier} এর দৈনিক আয় কমপক্ষে 1 BDT হতে হবে।` });
+        res.status(400).json({ error: `${p.tier} daily income must be at least 1 BDT.` });
         return;
       }
       if (!Number.isFinite(validityDays) || validityDays < 1 || validityDays > 365) {
-        res.status(400).json({ error: `${p.tier} এর মেয়াদ 1 থেকে 365 দিনের মধ্যে হতে হবে।` });
+        res.status(400).json({ error: `${p.tier} validity must be between 1 and 365 days.` });
         return;
       }
       sanitized.push({

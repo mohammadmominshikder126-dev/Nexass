@@ -1,4 +1,32 @@
-export function BrandMark({ className = 'w-8 h-8' }: { className?: string }) {
+import { useEffect, useState } from 'react';
+
+export function BrandMark({
+  className = 'w-8 h-8',
+  logoUrl,
+  siteName = 'NexasWorld',
+}: {
+  className?: string;
+  logoUrl?: string;
+  siteName?: string;
+}) {
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [logoUrl]);
+
+  if (logoUrl && logoUrl.trim() && !imgError) {
+    return (
+      <img
+        src={logoUrl.trim()}
+        alt={`${siteName} logo`}
+        referrerPolicy="no-referrer"
+        onError={() => setImgError(true)}
+        className={`${className} object-contain rounded-lg`}
+      />
+    );
+  }
+
   return (
     <svg
       viewBox="0 0 44 40"

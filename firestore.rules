@@ -57,7 +57,7 @@ service cloud.firestore {
         'rechargeBalance', 'withdrawalBalance', 'invitedEarnings',
         'payoutMethod', 'payoutAccount', 'bankHolderName', 'bankName',
         'bankAccountNumber', 'bankCardVerified', 'lastSalaryClaimDate',
-        'redeemedCodes', 'createdAt', 'updatedAt'
+        'lastDailyClaimAt', 'redeemedCodes', 'createdAt', 'updatedAt'
       ])
       && data.uid is string && data.uid == userId && isValidId(data.uid)
       && data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 32
@@ -74,6 +74,7 @@ service cloud.firestore {
       && (!('bankAccountNumber' in data) || (data.bankAccountNumber is string && data.bankAccountNumber.size() <= 128))
       && data.bankCardVerified is bool
       && (!('lastSalaryClaimDate' in data) || data.lastSalaryClaimDate == null || (data.lastSalaryClaimDate is string && data.lastSalaryClaimDate.size() <= 32))
+      && (!('lastDailyClaimAt' in data) || data.lastDailyClaimAt == null || data.lastDailyClaimAt is timestamp)
       && data.redeemedCodes is list && data.redeemedCodes.size() <= 50
       && (data.redeemedCodes.size() == 0 || data.redeemedCodes[0] is string)
       && data.createdAt is timestamp
@@ -103,7 +104,7 @@ service cloud.firestore {
       && data.daysClaimed is number && data.daysClaimed >= 0 && data.daysClaimed <= data.validityDays
       && (!('lastClaimedAt' in data) || data.lastClaimedAt == null || data.lastClaimedAt is timestamp)
       && data.purchasedAt is timestamp
-      && (!('image' in data) || (data.image is string && data.image.size() <= 300))
+      && (!('image' in data) || (data.image is string && data.image.size() <= 500))
       && data.status in ['Active', 'Completed'];
     }
 
@@ -181,9 +182,16 @@ service cloud.firestore {
         'registrationBonus', 'paymentNumbers', 'updatedAt'
       ])
       && data.keys().hasOnly([
+        'siteName', 'logoUrl', 'heroBanners',
         'telegramGroupUrl', 'supportUrl', 'welcomeNotice',
         'registrationBonus', 'paymentNumbers', 'vipPlans', 'updatedAt'
       ])
+      && (!('siteName' in data) || (data.siteName is string && data.siteName.size() >= 1 && data.siteName.size() <= 60))
+      && (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 500))
+      && (!('heroBanners' in data) || (
+        data.heroBanners is list && data.heroBanners.size() <= 10
+        && (data.heroBanners.size() == 0 || data.heroBanners[0] is map)
+      ))
       && data.telegramGroupUrl is string && data.telegramGroupUrl.size() <= 300
       && data.supportUrl is string && data.supportUrl.size() <= 300
       && data.welcomeNotice is string && data.welcomeNotice.size() <= 500
@@ -191,7 +199,7 @@ service cloud.firestore {
       && data.paymentNumbers is list && data.paymentNumbers.size() <= 20
       && (data.paymentNumbers.size() == 0 || data.paymentNumbers[0] is map)
       && (!('vipPlans' in data) || (
-        data.vipPlans is list && data.vipPlans.size() <= 20
+        data.vipPlans is list && data.vipPlans.size() <= 30
         && (data.vipPlans.size() == 0 || data.vipPlans[0] is map)
       ))
       && data.updatedAt is timestamp;
@@ -206,6 +214,26 @@ service cloud.firestore {
       && data.createdAt is timestamp;
     }
 
+    function isValidTeamMember(data, memberDocId) {
+      return data.keys().hasAll([
+        'id', 'ownerId', 'memberUid', 'maskedPhone',
+        'level', 'validVip', 'totalInvested', 'commissionEarned', 'joinedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'ownerId', 'memberUid', 'maskedPhone',
+        'level', 'validVip', 'totalInvested', 'commissionEarned', 'joinedAt'
+      ])
+      && data.id is string && data.id == memberDocId && isValidId(data.id)
+      && data.ownerId is string && isValidId(data.ownerId)
+      && data.memberUid is string && isValidId(data.memberUid)
+      && data.maskedPhone is string && data.maskedPhone.size() >= 1 && data.maskedPhone.size() <= 64
+      && data.level in [1, 2, 3]
+      && data.validVip is bool
+      && data.totalInvested is number && data.totalInvested >= 0
+      && data.commissionEarned is number && data.commissionEarned >= 0
+      && data.joinedAt is timestamp;
+    }
+
     function isValidAdminRole(data) {
       return data.keys().hasAll(['email', 'createdAt'])
       && data.keys().hasOnly(['email', 'createdAt'])
@@ -218,16 +246,21 @@ service cloud.firestore {
     // =========================================================================
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
-      allow list: if isBootstrapAdmin();
+      allow list: if isAdmin();
 
       allow create: if isValidId(userId)
         && isOwner(userId)
         && isValidUserProfile(incoming(), userId)
-        && incoming().rechargeBalance <= 150
+        && incoming().rechargeBalance >= 0
         && incoming().withdrawalBalance == 0
         && incoming().invitedEarnings == 0
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (
+          !exists(/databases/$(database)/documents/config/app)
+            ? incoming().rechargeBalance <= 150
+            : incoming().rechargeBalance <= get(/databases/$(database)/documents/config/app).data.registrationBonus
+        );
 
       allow update: if isValidId(userId)
         && isValidUserProfile(incoming(), userId)
@@ -237,12 +270,49 @@ service cloud.firestore {
         && (
           isAdmin() ||
           (
-            isOwner(userId)
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'fullName', 'payoutMethod', 'payoutAccount',
-              'bankHolderName', 'bankName', 'bankAccountNumber',
-              'bankCardVerified', 'updatedAt'
-            ])
+            isOwner(userId) && (
+              // Action 1: Profile & Bank Card setup
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'fullName', 'payoutMethod', 'payoutAccount',
+                'bankHolderName', 'bankName', 'bankAccountNumber',
+                'bankCardVerified', 'updatedAt'
+              ]) ||
+              // Action 2: Plan purchase (strictly deducts rechargeBalance)
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['rechargeBalance', 'updatedAt'])
+                && incoming().rechargeBalance >= 0
+                && incoming().rechargeBalance < existing().rechargeBalance
+              ) ||
+              // Action 3: Withdrawal submission (strictly deducts withdrawalBalance)
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['withdrawalBalance', 'updatedAt'])
+                && incoming().withdrawalBalance >= 0
+                && incoming().withdrawalBalance < existing().withdrawalBalance
+              ) ||
+              // Action 4: Gift Code redemption (1 code added per write, capped)
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['rechargeBalance', 'redeemedCodes', 'updatedAt'])
+                && incoming().redeemedCodes.size() == existing().redeemedCodes.size() + 1
+                && incoming().rechargeBalance > existing().rechargeBalance
+                && incoming().rechargeBalance <= existing().rechargeBalance + 500
+              ) ||
+              // Action 5: Daily product income claim (enforces >= 20h server-time cooldown)
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['withdrawalBalance', 'lastDailyClaimAt', 'updatedAt'])
+                && incoming().lastDailyClaimAt == request.time
+                && (!('lastDailyClaimAt' in existing()) || existing().lastDailyClaimAt == null || request.time >= existing().lastDailyClaimAt + duration.value(20, 'h'))
+                && incoming().withdrawalBalance > existing().withdrawalBalance
+                && incoming().withdrawalBalance <= existing().withdrawalBalance + 10000
+              ) ||
+              // Action 6: Daily salary claim (once per ISO date, capped at 150)
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['withdrawalBalance', 'lastSalaryClaimDate', 'updatedAt'])
+                && incoming().lastSalaryClaimDate is string
+                && (!('lastSalaryClaimDate' in existing()) || existing().lastSalaryClaimDate == null || incoming().lastSalaryClaimDate != existing().lastSalaryClaimDate)
+                && incoming().withdrawalBalance > existing().withdrawalBalance
+                && incoming().withdrawalBalance <= existing().withdrawalBalance + 150
+              )
+            )
           )
         );
 
@@ -250,7 +320,7 @@ service cloud.firestore {
 
       match /products/{productId} {
         allow get: if isValidId(userId) && isValidId(productId) && (isOwner(userId) || isAdmin());
-        allow list: if isValidId(userId) && (isOwner(userId) || isBootstrapAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
 
         allow create: if isValidId(userId) && isValidId(productId)
           && (isOwner(userId) || isAdmin())
@@ -279,7 +349,7 @@ service cloud.firestore {
 
       match /transactions/{transactionId} {
         allow get: if isValidId(userId) && isValidId(transactionId) && (isOwner(userId) || isAdmin());
-        allow list: if isValidId(userId) && (isOwner(userId) || isBootstrapAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
 
         allow create: if isValidId(userId) && isValidId(transactionId)
           && (isOwner(userId) || isAdmin())
@@ -300,7 +370,7 @@ service cloud.firestore {
 
     match /deposits/{depositId} {
       allow get: if isValidId(depositId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
-      allow list: if isVerifiedUser() && (existing().userId == request.auth.uid || isBootstrapAdmin());
+      allow list: if isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
 
       allow create: if isValidId(depositId)
         && isVerifiedUser()
@@ -325,7 +395,7 @@ service cloud.firestore {
 
     match /withdrawals/{withdrawId} {
       allow get: if isValidId(withdrawId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
-      allow list: if isVerifiedUser() && (existing().userId == request.auth.uid || isBootstrapAdmin());
+      allow list: if isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
 
       allow create: if isValidId(withdrawId)
         && isVerifiedUser()
@@ -348,8 +418,10 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Public non-PII live website configuration (branding, banners, VIP plans, payment numbers, settings).
+    // Strictly writable only by authenticated verified Admins.
     match /config/{configId} {
-      allow get: if isValidId(configId) && isVerifiedUser();
+      allow get: if isValidId(configId);
       allow list: if false;
       allow create, update: if isValidId(configId) && isAdmin() && isValidAppConfig(incoming()) && incoming().updatedAt == request.time;
       allow delete: if false;
@@ -366,9 +438,28 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    match /team_members/{memberDocId} {
+      allow get: if isValidId(memberDocId) && isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(memberDocId)
+        && isVerifiedUser()
+        && isValidTeamMember(incoming(), memberDocId)
+        && incoming().memberUid == request.auth.uid
+        && incoming().joinedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(incoming().ownerId));
+      allow update: if isValidId(memberDocId)
+        && isValidTeamMember(incoming(), memberDocId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().memberUid == existing().memberUid
+        && incoming().joinedAt == existing().joinedAt
+        && isAdmin();
+      allow delete: if false;
+    }
+
     match /admins/{adminId} {
       allow get: if isValidId(adminId) && (isOwner(adminId) || isBootstrapAdmin());
-      allow list: if false;
+      allow list: if isBootstrapAdmin();
       allow create: if isValidId(adminId) && isBootstrapAdmin() && isValidAdminRole(incoming()) && incoming().createdAt == request.time;
       allow update: if isValidId(adminId) && isBootstrapAdmin() && isValidAdminRole(incoming()) && incoming().createdAt == existing().createdAt;
       allow delete: if isValidId(adminId) && isBootstrapAdmin();

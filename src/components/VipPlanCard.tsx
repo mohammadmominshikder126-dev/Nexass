@@ -18,7 +18,7 @@ export function VipPlanCard({ plan, onSelectPlan }: VipPlanCardProps) {
         </h3>
 
         <div className="aspect-[16/10] w-full rounded-xl overflow-hidden bg-slate-100 mb-3 border border-slate-200/80">
-          {!imgError ? (
+          {!imgError && plan.image ? (
             <img
               src={plan.image}
               alt={`${plan.tier} ${plan.modelName}`}
@@ -36,21 +36,21 @@ export function VipPlanCard({ plan, onSelectPlan }: VipPlanCardProps) {
 
         <div className="space-y-1 text-[11px] sm:text-xs leading-snug mb-3.5 text-slate-800">
           <p>
-            <span className="text-red-600 font-semibold">দৈনিক </span>
-            <span className="text-slate-900 font-semibold">আয়: </span>
+            <span className="text-red-600 font-semibold">Daily </span>
+            <span className="text-slate-900 font-semibold">Income: </span>
             <span className="font-mono font-bold text-red-600 tabular-nums">
               {plan.dailyIncome.toLocaleString('en-US', { minimumFractionDigits: 2 })} BDT
             </span>
           </p>
           <div>
-            <span className="text-slate-900 font-semibold block">মোট আয়:</span>
+            <span className="text-slate-900 font-semibold block">Total Income:</span>
             <span className="font-mono font-bold text-red-600 tabular-nums">
               {plan.totalIncome.toLocaleString('en-US', { minimumFractionDigits: 2 })} BDT
             </span>
           </div>
           <p>
-            <span className="text-slate-900 font-semibold">মেয়াদ: </span>
-            <span className="font-bold text-red-600 tabular-nums">{plan.validityDays} দিন</span>
+            <span className="text-slate-900 font-semibold">Validity: </span>
+            <span className="font-bold text-red-600 tabular-nums">{plan.validityDays} Days</span>
           </p>
         </div>
       </div>

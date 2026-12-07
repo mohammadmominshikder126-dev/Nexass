@@ -4,6 +4,9 @@ import { AUTH_GRILLE_IMAGE } from '../data/plans';
 import { BrandMark } from './BrandMark';
 
 interface AuthViewProps {
+  siteName?: string;
+  logoUrl?: string;
+  registrationBonus?: number;
   onLogin: (phone: string, password: string) => Promise<void>;
   onRegister: (payload: {
     phone: string;
@@ -18,6 +21,9 @@ interface AuthViewProps {
 }
 
 export function AuthView({
+  siteName = 'NexasWorld',
+  logoUrl,
+  registrationBonus = 150,
   onLogin,
   onRegister,
   onGoogleLogin,
@@ -36,6 +42,8 @@ export function AuthView({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [imgError, setImgError] = useState(false);
+
+  const isDefaultName = !siteName || siteName.trim().toLowerCase() === 'nexasworld';
 
   useEffect(() => {
     if (initialReferralCode) {
@@ -57,7 +65,7 @@ export function AuthView({
         await onRegister({ phone, password, fullName, referralCode });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'লগইন বা নিবন্ধন ব্যর্থ হয়েছে');
+      setError(err instanceof Error ? err.message : 'Authentication failed.');
     } finally {
       setLoading(false);
     }
@@ -70,7 +78,7 @@ export function AuthView({
     try {
       await onGoogleLogin(referralCode);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google সাইন ইন ব্যর্থ হয়েছে');
+      setError(err instanceof Error ? err.message : 'Google Sign-In failed.');
     } finally {
       setLoading(false);
     }
@@ -83,7 +91,7 @@ export function AuthView({
         {!imgError && (
           <img
             src={AUTH_GRILLE_IMAGE}
-            alt="অটোমোটিভ গ্রিল ব্যানার"
+            alt="Automotive showcase banner"
             referrerPolicy="no-referrer"
             onError={() => setImgError(true)}
             className="absolute inset-0 w-full h-full object-cover opacity-80"
@@ -92,9 +100,15 @@ export function AuthView({
         <div className="absolute inset-0 bg-gradient-to-b from-blue-950/50 via-blue-900/25 to-[#060E24]/90" />
         <div className="relative z-10 w-full max-w-md mx-auto flex items-center justify-between">
           <div className="flex items-center gap-2.5 text-white">
-            <BrandMark className="w-8 h-7" />
+            <BrandMark className="w-8 h-7" logoUrl={logoUrl} siteName={siteName} />
             <span className="font-display text-base sm:text-lg font-bold">
-              Nexas<span className="text-[#00D2FF]">World</span>
+              {isDefaultName ? (
+                <>
+                  Nexas<span className="text-[#00D2FF]">World</span>
+                </>
+              ) : (
+                siteName
+              )}
             </span>
           </div>
           {onCancel && (
@@ -103,7 +117,7 @@ export function AuthView({
               onClick={onCancel}
               className="text-xs font-medium text-white bg-black/50 px-3.5 py-1.5 rounded-full"
             >
-              ফিরে যান
+              Back
             </button>
           )}
         </div>
@@ -126,7 +140,7 @@ export function AuthView({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              রেজিস্ট্রেশন
+              Registration
             </button>
             <button
               type="button"
@@ -140,13 +154,13 @@ export function AuthView({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              লগইন
+              Login
             </button>
           </div>
 
           {mode === 'register' && (
             <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 text-xs font-semibold text-center">
-              নতুন অ্যাকাউন্ট নিবন্ধন করলেই পাচ্ছেন 150 BDT ফ্রি বোনাস!
+              Get {registrationBonus} BDT free bonus when you register a new account!
             </div>
           )}
 
@@ -164,7 +178,7 @@ export function AuthView({
                   type="text"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="আপনার পুরো নাম"
+                  placeholder="Your full name"
                   className="w-full min-h-[48px] pl-11 pr-4 rounded-full border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600"
                 />
               </div>
@@ -177,7 +191,7 @@ export function AuthView({
                 required
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="+880 আপনার মোবাইল নম্বর লিখুন"
+                placeholder="+880 Enter your mobile number"
                 className="w-full min-h-[48px] pl-11 pr-4 rounded-full border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600"
               />
             </div>
@@ -189,13 +203,13 @@ export function AuthView({
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="লগইন পাসওয়ার্ড"
+                placeholder="Login password"
                 className="w-full min-h-[48px] pl-11 pr-11 rounded-full border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? 'পাসওয়ার্ড লুকান' : 'পাসওয়ার্ড দেখুন'}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
                 className="absolute right-3 min-h-[36px] min-w-[36px] flex items-center justify-center text-slate-500"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -209,7 +223,7 @@ export function AuthView({
                   type="text"
                   value={referralCode}
                   onChange={(e) => setReferralCode(e.target.value)}
-                  placeholder="ইনভাইটেশন কোড (ঐচ্ছিক)"
+                  placeholder="Invitation code (optional)"
                   className="w-full min-h-[48px] pl-11 pr-4 rounded-full border border-slate-300 bg-white font-mono text-xs sm:text-sm uppercase text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600"
                 />
               </div>
@@ -221,17 +235,17 @@ export function AuthView({
               className="w-full min-h-[48px] mt-1 rounded-full bg-gradient-to-r from-[#2563EB] to-[#0EA5E9] text-white font-semibold text-sm shadow-lg shadow-blue-500/30 hover:opacity-95 active:scale-[0.98] transition-all disabled:opacity-50"
             >
               {loading
-                ? 'অপেক্ষা করুন...'
+                ? 'Please wait...'
                 : mode === 'login'
-                ? 'লগইন করুন'
-                : 'রেজিস্টার করুন (150 BDT বোনাস)'}
+                ? 'Login'
+                : `Register (${registrationBonus} BDT Bonus)`}
             </button>
           </form>
 
           <p className="text-center text-xs text-slate-600 pt-1">
             {mode === 'login' ? (
               <>
-                অ্যাকাউন্ট নেই?{' '}
+                Don&apos;t have an account?{' '}
                 <button
                   type="button"
                   onClick={() => {
@@ -240,12 +254,12 @@ export function AuthView({
                   }}
                   className="font-bold text-blue-600 underline underline-offset-4"
                 >
-                  এখনই রেজিস্টার করুন
+                  Register now
                 </button>
               </>
             ) : (
               <>
-                ইতিমধ্যে অ্যাকাউন্ট আছে?{' '}
+                Already have an account?{' '}
                 <button
                   type="button"
                   onClick={() => {
@@ -254,7 +268,7 @@ export function AuthView({
                   }}
                   className="font-bold text-blue-600 underline underline-offset-4"
                 >
-                  লগইন করুন
+                  Login here
                 </button>
               </>
             )}
@@ -285,7 +299,7 @@ export function AuthView({
                   d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
                 />
               </svg>
-              Google দিয়ে লগইন করুন
+              Sign in with Google
             </button>
           )}
         </div>

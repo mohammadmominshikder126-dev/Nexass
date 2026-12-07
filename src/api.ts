@@ -1,30 +1,5 @@
-import {
-  localAdminAddPaymentNumber,
-  localAdminAdjustBalance,
-  localAdminApproveWithdraw,
-  localAdminConfirmDeposit,
-  localAdminDeletePaymentNumber,
-  localAdminLogin,
-  localAdminOverview,
-  localAdminRejectDeposit,
-  localAdminRejectWithdraw,
-  localAdminSavePlans,
-  localAdminSaveSettings,
-  localBuyVipPlan,
-  localClaimDailySalary,
-  localClaimProductIncome,
-  localGetConfig,
-  localGetSession,
-  localGoogleAuth,
-  localLogin,
-  localRedeemGiftCode,
-  localRegister,
-  localSaveBankCard,
-  localSubmitRecharge,
-  localSubmitWithdraw,
-  localUpdateAccountDetails,
-} from './localFallbackStore';
-import { VIP_PLANS } from './data/plans';
+import { createDefaultPublicConfig, VIP_PLANS } from './data/plans';
+import { fetchAppConfigFromFirestore, getFirebaseIdToken } from './firebase';
 import type {
   AdminOverviewData,
   PaymentNumberEntry,
@@ -36,9 +11,8 @@ import type {
 
 const TOKEN_KEY = 'nexas_auth_token';
 const LOGOUT_FLAG = 'nexas_logged_out';
-const ADMIN_KEY = 'nexas_admin_passcode';
 
-class BackendUnavailableError extends Error {}
+export class BackendUnavailableError extends Error {}
 
 function safeStorageGet(storage: Storage, key: string): string | null {
   try {
@@ -81,18 +55,6 @@ export function clearStoredToken(): void {
   safeStorageSet(localStorage, LOGOUT_FLAG, 'true');
 }
 
-export function getStoredAdminKey(): string | null {
-  return safeStorageGet(sessionStorage, ADMIN_KEY);
-}
-
-export function setStoredAdminKey(passcode: string): void {
-  safeStorageSet(sessionStorage, ADMIN_KEY, passcode);
-}
-
-export function clearStoredAdminKey(): void {
-  safeStorageRemove(sessionStorage, ADMIN_KEY);
-}
-
 export async function isExpressBackendActive(): Promise<boolean> {
   try {
     const res = await fetch('/api/health', { cache: 'no-store' });
@@ -124,26 +86,28 @@ async function apiRequest<T>(url: string, options: RequestInit = {}): Promise<T>
 
   const contentType = res.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {
-    throw new BackendUnavailableError('Static host returned non-JSON response');
+    throw new BackendUnavailableError('Server API is unavailable in static mode.');
   }
 
   const data = await res.json().catch(() => null);
   if (!data || typeof data !== 'object') {
-    throw new BackendUnavailableError('Invalid JSON response');
+    throw new BackendUnavailableError('Invalid JSON response from server.');
   }
   if (!res.ok) {
-    throw new Error((data as { error?: string }).error || 'অনুরোধ সম্পন্ন করা যায়নি');
+    throw new Error((data as { error?: string }).error || 'Request could not be completed.');
   }
   return data as T;
 }
 
 async function adminRequest<T>(url: string, options: RequestInit = {}): Promise<T> {
-  const adminKey = getStoredAdminKey() || '';
+  const fbToken = await getFirebaseIdToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    'x-admin-key': adminKey,
     ...(options.headers as Record<string, string> | undefined),
   };
+  if (fbToken) {
+    headers.Authorization = `Bearer ${fbToken}`;
+  }
 
   let res: Response;
   try {
@@ -154,7 +118,7 @@ async function adminRequest<T>(url: string, options: RequestInit = {}): Promise<
 
   const contentType = res.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {
-    throw new BackendUnavailableError('Static host returned non-JSON response');
+    throw new BackendUnavailableError('Server API is unavailable.');
   }
 
   const data = await res.json().catch(() => null);
@@ -162,7 +126,7 @@ async function adminRequest<T>(url: string, options: RequestInit = {}): Promise<
     throw new BackendUnavailableError('Invalid JSON response');
   }
   if (!res.ok) {
-    throw new Error((data as { error?: string }).error || 'অ্যাডমিন অনুরোধ ব্যর্থ হয়েছে');
+    throw new Error((data as { error?: string }).error || 'Admin request failed.');
   }
   return data as T;
 }
@@ -180,34 +144,35 @@ function isValidBundle(data: unknown): data is UserAccountBundle {
 }
 
 export async function fetchSession(): Promise<UserAccountBundle> {
-  try {
-    const data = await apiRequest<UserAccountBundle>('/api/me');
-    if (isValidBundle(data)) return data;
-    throw new BackendUnavailableError('Malformed bundle');
-  } catch (err) {
-    if (err instanceof BackendUnavailableError) {
-      return localGetSession(getStoredToken());
-    }
-    throw err;
-  }
+  const data = await apiRequest<UserAccountBundle>('/api/me');
+  if (isValidBundle(data)) return data;
+  throw new BackendUnavailableError('Malformed session payload');
 }
 
 export async function fetchAppConfig(): Promise<PublicAppConfig> {
+  // Primary shared cloud source: Firestore config/app
   try {
-    const data = await apiRequest<PublicAppConfig>('/api/config');
-    if (data && Array.isArray(data.paymentNumbers)) {
-      return {
-        ...data,
-        vipPlans:
-          Array.isArray(data.vipPlans) && data.vipPlans.length > 0 ? data.vipPlans : VIP_PLANS,
-      };
+    const cloudConfig = await fetchAppConfigFromFirestore();
+    return cloudConfig;
+  } catch {
+    // Fallback to Express API config if Firestore read failed
+    try {
+      const data = await apiRequest<PublicAppConfig>('/api/config');
+      const defaults = createDefaultPublicConfig();
+      if (data && Array.isArray(data.paymentNumbers)) {
+        return {
+          ...defaults,
+          ...data,
+          vipPlans:
+            Array.isArray(data.vipPlans) && data.vipPlans.length > 0
+              ? data.vipPlans
+              : VIP_PLANS,
+        };
+      }
+    } catch {
+      // Return defaults
     }
-    throw new BackendUnavailableError('Malformed config');
-  } catch (err) {
-    if (err instanceof BackendUnavailableError) {
-      return localGetConfig();
-    }
-    throw err;
+    return createDefaultPublicConfig();
   }
 }
 
@@ -217,14 +182,14 @@ export async function loginAccount(phone: string, password: string): Promise<Use
       method: 'POST',
       body: JSON.stringify({ phone, password }),
     });
-    if (!isValidBundle(bundle)) throw new BackendUnavailableError('Malformed login bundle');
+    if (!isValidBundle(bundle)) throw new BackendUnavailableError('Malformed login payload');
     setStoredToken(bundle.token);
     return bundle;
   } catch (err) {
     if (err instanceof BackendUnavailableError) {
-      const bundle = localLogin(phone, password);
-      setStoredToken(bundle.token);
-      return bundle;
+      throw new Error(
+        'Phone/password API is not active on this host. Please use Google Sign-In for cloud synchronization.'
+      );
     }
     throw err;
   }
@@ -241,14 +206,14 @@ export async function registerAccount(payload: {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-    if (!isValidBundle(bundle)) throw new BackendUnavailableError('Malformed register bundle');
+    if (!isValidBundle(bundle)) throw new BackendUnavailableError('Malformed register payload');
     setStoredToken(bundle.token);
     return bundle;
   } catch (err) {
     if (err instanceof BackendUnavailableError) {
-      const bundle = localRegister(payload);
-      setStoredToken(bundle.token);
-      return bundle;
+      throw new Error(
+        'Phone registration API is not active on this host. Please sign in with Google for cloud synchronization.'
+      );
     }
     throw err;
   }
@@ -259,23 +224,20 @@ export async function loginWithGoogleAccount(payload: {
   email?: string | null;
   displayName?: string | null;
   referralCode?: string;
-}): Promise<UserAccountBundle> {
+}): Promise<UserAccountBundle | null> {
   try {
     const bundle = await apiRequest<UserAccountBundle>('/api/auth/google', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-    if (!isValidBundle(bundle)) throw new BackendUnavailableError('Malformed google bundle');
-    setStoredToken(bundle.token);
-    return bundle;
-  } catch (err) {
-    if (err instanceof BackendUnavailableError) {
-      const bundle = localGoogleAuth(payload);
+    if (isValidBundle(bundle)) {
       setStoredToken(bundle.token);
       return bundle;
     }
-    throw err;
+  } catch {
+    // Expected when hosted without Node Express; Firestore handles Google users directly
   }
+  return null;
 }
 
 export async function submitRecharge(payload: {
@@ -285,38 +247,24 @@ export async function submitRecharge(payload: {
   txId?: string;
   bonusPct?: number;
 }): Promise<UserAccountBundle> {
-  try {
-    const data = await apiRequest<UserAccountBundle>('/api/recharge', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-    if (!isValidBundle(data)) throw new BackendUnavailableError('Malformed recharge bundle');
-    return data;
-  } catch (err) {
-    if (err instanceof BackendUnavailableError) {
-      return localSubmitRecharge(getStoredToken(), payload);
-    }
-    throw err;
-  }
+  const data = await apiRequest<UserAccountBundle>('/api/recharge', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  if (!isValidBundle(data)) throw new BackendUnavailableError('Malformed recharge payload');
+  return data;
 }
 
 export async function submitWithdraw(payload: {
   amount: number;
   password: string;
 }): Promise<UserAccountBundle> {
-  try {
-    const data = await apiRequest<UserAccountBundle>('/api/withdraw', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-    if (!isValidBundle(data)) throw new BackendUnavailableError('Malformed withdraw bundle');
-    return data;
-  } catch (err) {
-    if (err instanceof BackendUnavailableError) {
-      return localSubmitWithdraw(getStoredToken(), payload);
-    }
-    throw err;
-  }
+  const data = await apiRequest<UserAccountBundle>('/api/withdraw', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  if (!isValidBundle(data)) throw new BackendUnavailableError('Malformed withdraw payload');
+  return data;
 }
 
 export async function saveBankCard(payload: {
@@ -324,82 +272,47 @@ export async function saveBankCard(payload: {
   bankName: PayoutMethod;
   bankAccountNumber: string;
 }): Promise<UserAccountBundle> {
-  try {
-    const data = await apiRequest<UserAccountBundle>('/api/account/bank-card', {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    });
-    if (!isValidBundle(data)) throw new BackendUnavailableError('Malformed bank bundle');
-    return data;
-  } catch (err) {
-    if (err instanceof BackendUnavailableError) {
-      return localSaveBankCard(getStoredToken(), payload);
-    }
-    throw err;
-  }
+  const data = await apiRequest<UserAccountBundle>('/api/account/bank-card', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+  if (!isValidBundle(data)) throw new BackendUnavailableError('Malformed bank card payload');
+  return data;
 }
 
 export async function buyVipPlan(planId: string): Promise<UserAccountBundle> {
-  try {
-    const data = await apiRequest<UserAccountBundle>('/api/products/buy', {
-      method: 'POST',
-      body: JSON.stringify({ planId }),
-    });
-    if (!isValidBundle(data)) throw new BackendUnavailableError('Malformed buy bundle');
-    return data;
-  } catch (err) {
-    if (err instanceof BackendUnavailableError) {
-      return localBuyVipPlan(getStoredToken(), planId);
-    }
-    throw err;
-  }
+  const data = await apiRequest<UserAccountBundle>('/api/products/buy', {
+    method: 'POST',
+    body: JSON.stringify({ planId }),
+  });
+  if (!isValidBundle(data)) throw new BackendUnavailableError('Malformed plan purchase payload');
+  return data;
 }
 
 export async function claimDailyProductIncome(productId: string): Promise<UserAccountBundle> {
-  try {
-    const data = await apiRequest<UserAccountBundle>('/api/products/claim', {
-      method: 'POST',
-      body: JSON.stringify({ productId }),
-    });
-    if (!isValidBundle(data)) throw new BackendUnavailableError('Malformed claim bundle');
-    return data;
-  } catch (err) {
-    if (err instanceof BackendUnavailableError) {
-      return localClaimProductIncome(getStoredToken(), productId);
-    }
-    throw err;
-  }
+  const data = await apiRequest<UserAccountBundle>('/api/products/claim', {
+    method: 'POST',
+    body: JSON.stringify({ productId }),
+  });
+  if (!isValidBundle(data)) throw new BackendUnavailableError('Malformed claim payload');
+  return data;
 }
 
 export async function claimDailySalary(): Promise<UserAccountBundle> {
-  try {
-    const data = await apiRequest<UserAccountBundle>('/api/salary/claim', {
-      method: 'POST',
-    });
-    if (!isValidBundle(data)) throw new BackendUnavailableError('Malformed salary bundle');
-    return data;
-  } catch (err) {
-    if (err instanceof BackendUnavailableError) {
-      return localClaimDailySalary(getStoredToken());
-    }
-    throw err;
-  }
+  const data = await apiRequest<UserAccountBundle>('/api/salary/claim', {
+    method: 'POST',
+  });
+  if (!isValidBundle(data)) throw new BackendUnavailableError('Malformed salary payload');
+  return data;
 }
 
 export async function redeemGiftCode(code: string): Promise<UserAccountBundle> {
-  try {
-    const data = await apiRequest<UserAccountBundle>('/api/gift/redeem', {
-      method: 'POST',
-      body: JSON.stringify({ code }),
-    });
-    if (!isValidBundle(data)) throw new BackendUnavailableError('Malformed gift bundle');
-    return data;
-  } catch (err) {
-    if (err instanceof BackendUnavailableError) {
-      return localRedeemGiftCode(getStoredToken(), code);
-    }
-    throw err;
-  }
+  const data = await apiRequest<UserAccountBundle>('/api/gift/redeem', {
+    method: 'POST',
+    body: JSON.stringify({ code }),
+  });
+  if (!isValidBundle(data)) throw new BackendUnavailableError('Malformed gift payload');
+  return data;
 }
 
 export async function updateAccountDetails(payload: {
@@ -408,64 +321,26 @@ export async function updateAccountDetails(payload: {
   payoutAccount?: string;
   newPassword?: string;
 }): Promise<UserAccountBundle> {
-  try {
-    const data = await apiRequest<UserAccountBundle>('/api/account/details', {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    });
-    if (!isValidBundle(data)) throw new BackendUnavailableError('Malformed details bundle');
-    return data;
-  } catch (err) {
-    if (err instanceof BackendUnavailableError) {
-      return localUpdateAccountDetails(getStoredToken(), payload);
-    }
-    throw err;
-  }
+  const data = await apiRequest<UserAccountBundle>('/api/account/details', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+  if (!isValidBundle(data)) throw new BackendUnavailableError('Malformed details payload');
+  return data;
 }
 
-// Admin API helpers
-export async function adminLogin(passcode: string): Promise<void> {
-  try {
-    await apiRequest<{ ok: boolean }>('/api/admin/login', {
-      method: 'POST',
-      body: JSON.stringify({ passcode }),
-    });
-    setStoredAdminKey(passcode);
-  } catch (err) {
-    if (err instanceof BackendUnavailableError) {
-      localAdminLogin(passcode);
-      setStoredAdminKey(passcode);
-      return;
-    }
-    throw err;
-  }
-}
-
-export async function fetchAdminOverview(): Promise<AdminOverviewData> {
+// Express optional sync helpers for Admin (best-effort alongside primary Firestore writes)
+export async function syncExpressAdminOverview(): Promise<AdminOverviewData | null> {
   try {
     const data = await adminRequest<AdminOverviewData>('/api/admin/overview');
-    if (data && Array.isArray(data.users) && data.config) {
-      return {
-        ...data,
-        config: {
-          ...data.config,
-          vipPlans:
-            Array.isArray(data.config.vipPlans) && data.config.vipPlans.length > 0
-              ? data.config.vipPlans
-              : VIP_PLANS,
-        },
-      };
-    }
-    throw new BackendUnavailableError('Malformed admin overview');
-  } catch (err) {
-    if (err instanceof BackendUnavailableError) {
-      return localAdminOverview(getStoredAdminKey());
-    }
-    throw err;
+    if (data && Array.isArray(data.users) && data.config) return data;
+    return null;
+  } catch {
+    return null;
   }
 }
 
-export async function adminAdjustBalance(payload: {
+export async function syncExpressAdminAdjustBalance(payload: {
   userId: string;
   walletType: 'recharge' | 'withdrawal';
   action: 'add' | 'deduct';
@@ -477,138 +352,76 @@ export async function adminAdjustBalance(payload: {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-  } catch (err) {
-    if (err instanceof BackendUnavailableError) {
-      localAdminAdjustBalance(getStoredAdminKey(), payload);
-      return;
-    }
-    throw err;
+  } catch {
+    // Ignore if user belongs to Firestore only or Express offline
   }
 }
 
-export async function adminConfirmDeposit(id: string): Promise<void> {
+export async function syncExpressAdminConfirmDeposit(id: string): Promise<void> {
   try {
     await adminRequest(`/api/admin/deposits/${id}/confirm`, { method: 'POST' });
-  } catch (err) {
-    if (err instanceof BackendUnavailableError) {
-      localAdminConfirmDeposit(getStoredAdminKey(), id);
-      return;
-    }
-    throw err;
+  } catch {
+    // Ignore if Firestore-only deposit
   }
 }
 
-export async function adminRejectDeposit(id: string): Promise<void> {
+export async function syncExpressAdminRejectDeposit(id: string): Promise<void> {
   try {
     await adminRequest(`/api/admin/deposits/${id}/reject`, { method: 'POST' });
-  } catch (err) {
-    if (err instanceof BackendUnavailableError) {
-      localAdminRejectDeposit(getStoredAdminKey(), id);
-      return;
-    }
-    throw err;
+  } catch {
+    // Ignore if Firestore-only deposit
   }
 }
 
-export async function adminApproveWithdraw(id: string): Promise<void> {
+export async function syncExpressAdminApproveWithdraw(id: string): Promise<void> {
   try {
     await adminRequest(`/api/admin/withdrawals/${id}/approve`, { method: 'POST' });
-  } catch (err) {
-    if (err instanceof BackendUnavailableError) {
-      localAdminApproveWithdraw(getStoredAdminKey(), id);
-      return;
-    }
-    throw err;
+  } catch {
+    // Ignore if Firestore-only withdrawal
   }
 }
 
-export async function adminRejectWithdraw(id: string): Promise<void> {
+export async function syncExpressAdminRejectWithdraw(id: string): Promise<void> {
   try {
     await adminRequest(`/api/admin/withdrawals/${id}/reject`, { method: 'POST' });
-  } catch (err) {
-    if (err instanceof BackendUnavailableError) {
-      localAdminRejectWithdraw(getStoredAdminKey(), id);
-      return;
-    }
-    throw err;
+  } catch {
+    // Ignore if Firestore-only withdrawal
   }
 }
 
-export async function adminAddPaymentNumber(
-  payload: Omit<PaymentNumberEntry, 'id'>
-): Promise<PublicAppConfig> {
-  try {
-    const data = await adminRequest<PublicAppConfig>('/api/admin/payment-numbers', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-    if (data && Array.isArray(data.paymentNumbers)) return data;
-    throw new BackendUnavailableError('Malformed payment config');
-  } catch (err) {
-    if (err instanceof BackendUnavailableError) {
-      return localAdminAddPaymentNumber(getStoredAdminKey(), payload);
-    }
-    throw err;
-  }
-}
-
-export async function adminDeletePaymentNumber(id: string): Promise<PublicAppConfig> {
-  try {
-    const data = await adminRequest<PublicAppConfig>(`/api/admin/payment-numbers/${id}`, {
-      method: 'DELETE',
-    });
-    if (data && Array.isArray(data.paymentNumbers)) return data;
-    throw new BackendUnavailableError('Malformed payment config');
-  } catch (err) {
-    if (err instanceof BackendUnavailableError) {
-      return localAdminDeletePaymentNumber(getStoredAdminKey(), id);
-    }
-    throw err;
-  }
-}
-
-export async function adminSaveSettings(
+export async function syncExpressAdminSettings(
   payload: Partial<PublicAppConfig>
-): Promise<PublicAppConfig> {
+): Promise<void> {
   try {
-    const data = await adminRequest<PublicAppConfig>('/api/admin/settings', {
+    await adminRequest('/api/admin/settings', {
       method: 'PUT',
       body: JSON.stringify(payload),
     });
-    if (data && Array.isArray(data.paymentNumbers)) {
-      return {
-        ...data,
-        vipPlans:
-          Array.isArray(data.vipPlans) && data.vipPlans.length > 0 ? data.vipPlans : VIP_PLANS,
-      };
-    }
-    throw new BackendUnavailableError('Malformed settings config');
-  } catch (err) {
-    if (err instanceof BackendUnavailableError) {
-      return localAdminSaveSettings(getStoredAdminKey(), payload);
-    }
-    throw err;
+  } catch {
+    // Express offline or Firestore-primary
   }
 }
 
-export async function adminSavePlans(vipPlans: VipPlan[]): Promise<PublicAppConfig> {
+export async function syncExpressAdminPlans(vipPlans: VipPlan[]): Promise<void> {
   try {
-    const data = await adminRequest<PublicAppConfig>('/api/admin/plans', {
+    await adminRequest('/api/admin/plans', {
       method: 'PUT',
       body: JSON.stringify({ vipPlans }),
     });
-    if (data && Array.isArray(data.paymentNumbers)) {
-      return {
-        ...data,
-        vipPlans:
-          Array.isArray(data.vipPlans) && data.vipPlans.length > 0 ? data.vipPlans : VIP_PLANS,
-      };
-    }
-    throw new BackendUnavailableError('Malformed plans config');
-  } catch (err) {
-    if (err instanceof BackendUnavailableError) {
-      return localAdminSavePlans(getStoredAdminKey(), vipPlans);
-    }
-    throw err;
+  } catch {
+    // Express offline or Firestore-primary
+  }
+}
+
+export async function syncExpressAdminPaymentNumbers(
+  paymentNumbers: PaymentNumberEntry[]
+): Promise<void> {
+  try {
+    await adminRequest('/api/admin/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ paymentNumbers }),
+    });
+  } catch {
+    // Express offline or Firestore-primary
   }
 }

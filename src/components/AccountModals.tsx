@@ -3,23 +3,6 @@ import { ArrowLeft, Check, Gift, Headphones, Star, X } from 'lucide-react';
 import { GIFT_CODE_CATALOG } from '../data/plans';
 import type { PayoutMethod, TeamMember, TransactionRecord, UserProfile, VipPlan } from '../types';
 
-const TYPE_LABEL_BN: Record<TransactionRecord['type'], string> = {
-  Recharge: 'রিচার্জ',
-  Withdraw: 'উত্তোলন',
-  Investment: 'বিনিয়োগ',
-  'Daily Income': 'দৈনিক আয়',
-  'Referral Bonus': 'রেফারেল বোনাস',
-  'Registration Bonus': 'নিবন্ধন বোনাস',
-  'Gift Code': 'গিফট কোড',
-  'Daily Salary': 'দৈনিক বেতন',
-};
-
-const STATUS_LABEL_BN: Record<TransactionRecord['status'], string> = {
-  Completed: 'সম্পন্ন',
-  Processing: 'প্রক্রিয়াধীন',
-  Rejected: 'বাতিল',
-};
-
 export function AccountDetailsView({
   user,
   onBack,
@@ -53,9 +36,9 @@ export function AccountDetailsView({
         newPassword: newPassword.trim() || undefined,
       });
       setNewPassword('');
-      setMessage('অ্যাকাউন্ট তথ্য সফলভাবে আপডেট হয়েছে।');
+      setMessage('Account details updated successfully.');
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'আপডেট ব্যর্থ হয়েছে');
+      setMessage(err instanceof Error ? err.message : 'Failed to update account.');
     } finally {
       setLoading(false);
     }
@@ -69,11 +52,11 @@ export function AccountDetailsView({
             type="button"
             onClick={onBack}
             className="min-h-[44px] min-w-[44px] -ml-2 flex items-center justify-center rounded-xl hover:bg-zinc-100"
-            aria-label="ফিরে যান"
+            aria-label="Back"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <h1 className="font-display text-lg font-bold">অ্যাকাউন্ট তথ্য</h1>
+          <h1 className="font-display text-lg font-bold">Account Details</h1>
           <span className="w-10" />
         </div>
 
@@ -86,18 +69,18 @@ export function AccountDetailsView({
 
           <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-zinc-100 text-xs">
             <div>
-              <span className="text-zinc-500 block">নিবন্ধিত মোবাইল নম্বর</span>
+              <span className="text-zinc-500 block">Registered Account / Mobile</span>
               <span className="font-mono font-semibold text-zinc-950">{user.phone}</span>
             </div>
             <div>
-              <span className="text-zinc-500 block">রেফারেল কোড</span>
+              <span className="text-zinc-500 block">Referral Code</span>
               <span className="font-mono font-semibold text-zinc-950">{user.referralCode}</span>
             </div>
           </div>
 
           <div>
             <label htmlFor="acc-name" className="block text-xs font-medium text-zinc-700 mb-1">
-              পুরো নাম
+              Full Name
             </label>
             <input
               id="acc-name"
@@ -111,7 +94,7 @@ export function AccountDetailsView({
 
           <div>
             <label className="block text-xs font-medium text-zinc-700 mb-1.5">
-              ডিফল্ট পেমেন্ট মাধ্যম
+              Default Payout Method
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {(['bKash', 'Nagad', 'USDT-TRC20', 'USDT-BEP20'] as const).map((m) => (
@@ -133,7 +116,7 @@ export function AccountDetailsView({
 
           <div>
             <label htmlFor="acc-payout" className="block text-xs font-medium text-zinc-700 mb-1">
-              পেমেন্ট অ্যাকাউন্ট / ওয়ালেট অ্যাড্রেস
+              Payout Account / Wallet Address
             </label>
             <input
               id="acc-payout"
@@ -146,14 +129,14 @@ export function AccountDetailsView({
 
           <div>
             <label htmlFor="acc-pw" className="block text-xs font-medium text-zinc-700 mb-1">
-              নতুন পাসওয়ার্ড (পরিবর্তন না করলে খালি রাখুন)
+              New Password (leave blank to keep current)
             </label>
             <input
               id="acc-pw"
               type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="সর্বনিম্ন 4 অক্ষর"
+              placeholder="Minimum 4 characters"
               className="w-full min-h-[46px] px-4 rounded-xl border border-zinc-300 bg-white text-sm text-zinc-950 focus:outline-none focus:border-zinc-950"
             />
           </div>
@@ -163,7 +146,7 @@ export function AccountDetailsView({
             disabled={loading}
             className="w-full min-h-[48px] rounded-xl bg-zinc-950 text-white font-semibold text-sm hover:bg-zinc-800 transition-colors"
           >
-            {loading ? 'সেভ হচ্ছে...' : 'পরিবর্তন সেভ করুন'}
+            {loading ? 'Saving...' : 'Save Changes'}
           </button>
         </form>
       </div>
@@ -181,14 +164,6 @@ export function PaymentRecordView({
   const [filter, setFilter] = useState<'All' | 'Recharge' | 'Withdraw' | 'Investment' | 'Earnings'>(
     'All'
   );
-
-  const filterLabels: Record<typeof filter, string> = {
-    All: 'সব',
-    Recharge: 'রিচার্জ',
-    Withdraw: 'উত্তোলন',
-    Investment: 'বিনিয়োগ',
-    Earnings: 'আয়',
-  };
 
   const filtered = transactions.filter((t) => {
     if (filter === 'All') return true;
@@ -212,15 +187,15 @@ export function PaymentRecordView({
             type="button"
             onClick={onBack}
             className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-zinc-900 border border-zinc-800 text-white hover:bg-zinc-800"
-            aria-label="ফিরে যান"
+            aria-label="Back"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div>
             <h1 className="font-display text-xl sm:text-2xl font-bold text-white">
-              লেনদেনের রেকর্ড
+              Transaction History
             </h1>
-            <p className="text-xs text-zinc-400">সকল ডিপোজিট, উত্তোলন এবং আয়ের তালিকা</p>
+            <p className="text-xs text-zinc-400">All deposits, withdrawals, investments &amp; earnings</p>
           </div>
         </div>
       </div>
@@ -235,14 +210,14 @@ export function PaymentRecordView({
               filter === tab ? 'bg-white text-zinc-950' : 'text-zinc-400 hover:text-white'
             }`}
           >
-            {filterLabels[tab]}
+            {tab}
           </button>
         ))}
       </div>
 
       {filtered.length === 0 ? (
         <div className="rounded-2xl bg-zinc-900 border border-zinc-800 p-8 text-center text-sm text-zinc-400">
-          এই ক্যাটাগরিতে কোনো লেনদেন পাওয়া যায়নি।
+          No transactions found in this category.
         </div>
       ) : (
         <div className="rounded-2xl bg-zinc-900 border border-zinc-800 divide-y divide-zinc-800/80">
@@ -256,8 +231,7 @@ export function PaymentRecordView({
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-white truncate">{txn.note}</p>
                   <p className="text-xs text-zinc-400 mt-0.5">
-                    {TYPE_LABEL_BN[txn.type]} · {new Date(txn.createdAt).toLocaleString('en-GB')} ·{' '}
-                    {STATUS_LABEL_BN[txn.status]}
+                    {txn.type} · {new Date(txn.createdAt).toLocaleString('en-GB')} · {txn.status}
                   </p>
                 </div>
                 <p
@@ -300,7 +274,7 @@ export function PlanConfirmModal({
     try {
       await onConfirm(plan.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'অ্যাক্টিভেশন ব্যর্থ হয়েছে');
+      setError(err instanceof Error ? err.message : 'Activation failed.');
     } finally {
       setLoading(false);
     }
@@ -311,13 +285,13 @@ export function PlanConfirmModal({
       <div className="w-full sm:max-w-md bg-white text-zinc-950 rounded-t-3xl sm:rounded-3xl border border-zinc-200 p-5 sm:p-6 space-y-5">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="font-display text-xl font-bold">{plan.tier} অ্যাক্টিভেশন</h2>
+            <h2 className="font-display text-xl font-bold">{plan.tier} Activation</h2>
             <p className="text-xs text-zinc-500">{plan.modelName}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="বন্ধ করুন"
+            aria-label="Close"
             className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-zinc-100"
           >
             <X className="w-5 h-5" />
@@ -326,25 +300,25 @@ export function PlanConfirmModal({
 
         <dl className="rounded-2xl bg-zinc-100 p-4 space-y-2 text-sm">
           <div className="flex justify-between">
-            <dt className="text-zinc-600">প্ল্যান মূল্য</dt>
+            <dt className="text-zinc-600">Plan Price</dt>
             <dd className="font-mono font-bold tabular-nums">
               BDT {plan.price.toLocaleString('en-US')}
             </dd>
           </div>
           <div className="flex justify-between">
-            <dt className="text-zinc-600">দৈনিক আয়</dt>
+            <dt className="text-zinc-600">Daily Income</dt>
             <dd className="font-mono font-semibold tabular-nums">
               BDT {plan.dailyIncome.toLocaleString('en-US', { minimumFractionDigits: 2 })}
             </dd>
           </div>
           <div className="flex justify-between">
-            <dt className="text-zinc-600">30 দিনে মোট আয়</dt>
+            <dt className="text-zinc-600">{plan.validityDays}-Day Total Income</dt>
             <dd className="font-mono font-semibold tabular-nums">
               BDT {plan.totalIncome.toLocaleString('en-US', { minimumFractionDigits: 2 })}
             </dd>
           </div>
           <div className="flex justify-between pt-2 border-t border-zinc-200">
-            <dt className="text-zinc-600">আপনার রিচার্জ ব্যালেন্স</dt>
+            <dt className="text-zinc-600">Your Recharge Balance</dt>
             <dd className="font-mono font-bold tabular-nums">
               BDT {rechargeBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
             </dd>
@@ -364,23 +338,23 @@ export function PlanConfirmModal({
             onClick={handleConfirm}
             className="w-full min-h-[48px] rounded-xl bg-zinc-950 text-white font-semibold text-sm hover:bg-zinc-800 transition-colors"
           >
-            {loading ? 'প্ল্যান অ্যাক্টিভ হচ্ছে...' : `নিশ্চিত করুন · BDT ${plan.price.toLocaleString('en-US')}`}
+            {loading ? 'Activating Plan...' : `Confirm Purchase · BDT ${plan.price.toLocaleString('en-US')}`}
           </button>
         ) : (
           <div className="space-y-2.5">
             <p className="text-xs text-zinc-600 text-center">
-              রিচার্জ ব্যালেন্স পর্যাপ্ত নয়। এই প্ল্যানটি কিনতে কমপক্ষে আরও{' '}
+              Insufficient recharge balance. Please deposit at least{' '}
               <span className="font-mono font-bold">
                 {(plan.price - rechargeBalance).toLocaleString('en-US')} BDT
               </span>{' '}
-              রিচার্জ করুন।
+              more to activate this plan.
             </p>
             <button
               type="button"
               onClick={onGoToRecharge}
               className="w-full min-h-[48px] rounded-xl bg-zinc-950 text-white font-semibold text-sm hover:bg-zinc-800 transition-colors"
             >
-              এখনই রিচার্জ করুন
+              Recharge Now
             </button>
           </div>
         )}
@@ -413,7 +387,7 @@ export function DailySalaryModal({
     try {
       await onClaim();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'ক্লেইম ব্যর্থ হয়েছে');
+      setError(err instanceof Error ? err.message : 'Failed to claim daily salary.');
     } finally {
       setLoading(false);
     }
@@ -425,12 +399,12 @@ export function DailySalaryModal({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <Star className="w-5 h-5 text-zinc-950" />
-            <h2 className="font-display text-lg font-bold">দৈনিক বেতন প্ল্যান</h2>
+            <h2 className="font-display text-lg font-bold">Daily Salary Plan</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="বন্ধ করুন"
+            aria-label="Close"
             className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-zinc-100"
           >
             <X className="w-5 h-5" />
@@ -439,16 +413,16 @@ export function DailySalaryModal({
 
         <div className="rounded-2xl bg-zinc-100 divide-y divide-zinc-200 text-xs sm:text-sm">
           <div className="p-3.5 flex justify-between">
-            <span>0–2 জন বৈধ রেফারেল</span>
-            <span className="font-mono font-bold">15 BDT / দিন</span>
+            <span>0–2 Valid Referrals</span>
+            <span className="font-mono font-bold">15 BDT / day</span>
           </div>
           <div className="p-3.5 flex justify-between">
-            <span>3–9 জন বৈধ রেফারেল</span>
-            <span className="font-mono font-bold">50 BDT / দিন</span>
+            <span>3–9 Valid Referrals</span>
+            <span className="font-mono font-bold">50 BDT / day</span>
           </div>
           <div className="p-3.5 flex justify-between">
-            <span>10+ জন বৈধ রেফারেল</span>
-            <span className="font-mono font-bold">150 BDT / দিন</span>
+            <span>10+ Valid Referrals</span>
+            <span className="font-mono font-bold">150 BDT / day</span>
           </div>
         </div>
 
@@ -471,12 +445,12 @@ export function DailySalaryModal({
           {claimedToday ? (
             <>
               <Check className="w-4 h-4" />
-              আজকের বেতন নেওয়া হয়েছে
+              Claimed for Today
             </>
           ) : loading ? (
-            'যোগ হচ্ছে...'
+            'Adding bonus...'
           ) : (
-            `আজকের বেতন ক্লেইম করুন · BDT ${currentReward}`
+            `Claim Today's Salary · BDT ${currentReward}`
           )}
         </button>
       </div>
@@ -505,10 +479,10 @@ export function GiftCodeModal({
     setLoading(true);
     try {
       await onRedeem(code);
-      setSuccess(`কোড ${code.toUpperCase()} রিডিম হয়ে রিচার্জ ব্যালেন্সে যোগ হয়েছে।`);
+      setSuccess(`Code ${code.toUpperCase()} redeemed and added to your recharge balance.`);
       setCode('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'রিডিম ব্যর্থ হয়েছে');
+      setError(err instanceof Error ? err.message : 'Redemption failed.');
     } finally {
       setLoading(false);
     }
@@ -520,12 +494,12 @@ export function GiftCodeModal({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <Gift className="w-5 h-5 text-zinc-950" />
-            <h2 className="font-display text-lg font-bold">গিফট কোড রিডিম করুন</h2>
+            <h2 className="font-display text-lg font-bold">Redeem Gift Code</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="বন্ধ করুন"
+            aria-label="Close"
             className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-zinc-100"
           >
             <X className="w-5 h-5" />
@@ -538,7 +512,7 @@ export function GiftCodeModal({
             required
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            placeholder="গিফট কোড লিখুন"
+            placeholder="Enter gift code"
             className="w-full min-h-[46px] px-4 rounded-xl border border-zinc-300 bg-white font-mono text-sm uppercase text-zinc-950 focus:outline-none focus:border-zinc-950"
           />
 
@@ -579,7 +553,7 @@ export function GiftCodeModal({
             disabled={loading}
             className="w-full min-h-[48px] rounded-xl bg-zinc-950 text-white font-semibold text-sm hover:bg-zinc-800"
           >
-            {loading ? 'রিডিম হচ্ছে...' : 'কোড রিডিম করুন'}
+            {loading ? 'Redeeming...' : 'Redeem Code'}
           </button>
         </form>
       </div>
@@ -616,9 +590,9 @@ export function BankCardView({
     setMessage(null);
     try {
       await onSave({ bankHolderName, bankName, bankAccountNumber });
-      setMessage('ব্যাংক কার্ড সফলভাবে সেটআপ হয়েছে। এখন উত্তোলন করতে পারবেন।');
+      setMessage('Bank card setup completed. You can now submit withdrawals.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'ব্যাংক কার্ড সেভ ব্যর্থ হয়েছে');
+      setError(err instanceof Error ? err.message : 'Failed to save bank card.');
     } finally {
       setLoading(false);
     }
@@ -632,11 +606,11 @@ export function BankCardView({
             type="button"
             onClick={onBack}
             className="min-h-[40px] min-w-[40px] -ml-2 flex items-center justify-center rounded-full hover:bg-slate-100"
-            aria-label="ফিরে যান"
+            aria-label="Back"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <h1 className="font-display text-lg font-bold">ব্যাংক কার্ড সেটআপ</h1>
+          <h1 className="font-display text-lg font-bold">Bank Card Setup</h1>
           <span className="w-10" />
         </div>
 
@@ -654,7 +628,7 @@ export function BankCardView({
 
           <div>
             <label htmlFor="bc-holder" className="block text-xs font-semibold text-slate-700 mb-1">
-              অ্যাকাউন্ট হোল্ডারের নাম
+              Account Holder Name
             </label>
             <input
               id="bc-holder"
@@ -662,14 +636,14 @@ export function BankCardView({
               required
               value={bankHolderName}
               onChange={(e) => setBankHolderName(e.target.value)}
-              placeholder="আপনার পুরো নাম লিখুন"
+              placeholder="Enter your full name"
               className="w-full min-h-[46px] px-4 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:border-blue-600"
             />
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              ব্যাংক / পেমেন্ট মেথড নির্বাচন করুন
+              Select Bank / Payout Method
             </label>
             <div className="grid grid-cols-3 gap-2">
               {(['bKash', 'Nagad', 'Bank', 'USDT-TRC20', 'USDT-BEP20'] as const).map((m) => (
@@ -683,7 +657,7 @@ export function BankCardView({
                       : 'bg-white text-slate-700 border-slate-200'
                   }`}
                 >
-                  {m === 'Bank' ? 'ব্যাংক' : m}
+                  {m}
                 </button>
               ))}
             </div>
@@ -691,7 +665,7 @@ export function BankCardView({
 
           <div>
             <label htmlFor="bc-num" className="block text-xs font-semibold text-slate-700 mb-1">
-              ব্যাংক / মোবাইল ব্যাংকিং নম্বর বা ওয়ালেট
+              Account Number / Wallet Address
             </label>
             <input
               id="bc-num"
@@ -699,7 +673,7 @@ export function BankCardView({
               required
               value={bankAccountNumber}
               onChange={(e) => setBankAccountNumber(e.target.value)}
-              placeholder="01XXXXXXXXX / ব্যাংক অ্যাকাউন্ট নম্বর"
+              placeholder="01XXXXXXXXX or bank/wallet address"
               className="w-full min-h-[46px] px-4 rounded-xl border border-slate-300 bg-white font-mono text-sm text-slate-900 focus:outline-none focus:border-blue-600"
             />
           </div>
@@ -709,7 +683,7 @@ export function BankCardView({
             disabled={loading}
             className="w-full min-h-[48px] rounded-full bg-gradient-to-r from-[#2563EB] to-[#0EA5E9] text-white font-semibold text-sm hover:opacity-95"
           >
-            {loading ? 'সেভ হচ্ছে...' : 'ব্যাংক কার্ড সেভ করুন'}
+            {loading ? 'Saving...' : 'Save Bank Card'}
           </button>
         </form>
       </div>
@@ -718,11 +692,13 @@ export function BankCardView({
 }
 
 export function TelegramJoinModal({
+  siteName = 'NexasWorld',
   telegramGroupUrl,
   supportUrl,
   welcomeNotice,
   onClose,
 }: {
+  siteName?: string;
   telegramGroupUrl: string;
   supportUrl: string;
   welcomeNotice: string;
@@ -734,14 +710,14 @@ export function TelegramJoinModal({
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="font-display text-lg font-extrabold text-slate-950">
-              টেলিগ্রাম গ্রুপ ও সাপোর্ট সার্ভিসে জয়েন করুন
+              Join Telegram Group &amp; Support
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">NexasWorld অফিসিয়াল কমিউনিটি</p>
+            <p className="text-xs text-slate-500 mt-0.5">{siteName} Official Community</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="বন্ধ করুন"
+            aria-label="Close"
             className="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center shrink-0"
           >
             <X className="w-5 h-5" />
@@ -749,7 +725,7 @@ export function TelegramJoinModal({
         </div>
 
         <p className="text-xs sm:text-sm text-slate-700 bg-slate-100 rounded-2xl p-3.5 leading-relaxed">
-          {welcomeNotice || 'অফিসিয়াল আপডেট এবং দ্রুত সাপোর্টের জন্য আমাদের টেলিগ্রাম গ্রুপে জয়েন করুন।'}
+          {welcomeNotice || 'Join our official Telegram group for instant updates and priority customer support.'}
         </p>
 
         <div className="space-y-2.5">
@@ -759,7 +735,7 @@ export function TelegramJoinModal({
             rel="noopener noreferrer"
             className="w-full min-h-[46px] rounded-full bg-gradient-to-r from-[#2563EB] to-[#0EA5E9] text-white font-semibold text-sm flex items-center justify-center gap-2 hover:opacity-95"
           >
-            টেলিগ্রাম গ্রুপে জয়েন করুন
+            Join Official Telegram Group
           </a>
           <a
             href={supportUrl}
@@ -768,14 +744,14 @@ export function TelegramJoinModal({
             className="w-full min-h-[46px] rounded-full bg-[#0B1221] text-white font-semibold text-sm flex items-center justify-center gap-2 hover:bg-slate-800"
           >
             <Headphones className="w-4 h-4" />
-            টেলিগ্রাম সাপোর্ট সার্ভিস
+            Telegram Support Desk
           </a>
           <button
             type="button"
             onClick={onClose}
             className="w-full min-h-[42px] rounded-full border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
           >
-            ড্যাশবোর্ডে প্রবেশ করুন
+            Enter Dashboard
           </button>
         </div>
       </div>
@@ -808,12 +784,12 @@ export function CustomerServiceModal({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <Headphones className="w-5 h-5 text-blue-600" />
-            <h2 className="font-display text-lg font-bold">24/7 কাস্টমার সার্ভিস</h2>
+            <h2 className="font-display text-lg font-bold">24/7 Customer Service</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="বন্ধ করুন"
+            aria-label="Close"
             className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-zinc-100"
           >
             <X className="w-5 h-5" />
@@ -827,7 +803,7 @@ export function CustomerServiceModal({
             rel="noopener noreferrer"
             className="min-h-[42px] px-3 rounded-xl bg-blue-600 text-white text-xs font-semibold flex items-center justify-center text-center"
           >
-            টেলিগ্রাম গ্রুপ
+            Telegram Group
           </a>
           <a
             href={supportUrl || 'https://t.me/nexasworld_support'}
@@ -835,21 +811,21 @@ export function CustomerServiceModal({
             rel="noopener noreferrer"
             className="min-h-[42px] px-3 rounded-xl bg-[#0B1221] text-white text-xs font-semibold flex items-center justify-center text-center"
           >
-            লাইভ সাপোর্ট
+            Live Support
           </a>
         </div>
 
         <div className="rounded-2xl bg-zinc-100 p-3.5 space-y-1 text-xs text-zinc-700">
-          <p className="font-semibold text-zinc-950">সাপোর্ট সময়: 24/7 লাইভ ডেস্ক</p>
-          <p>ডিপোজিট যাচাই সময়: গড়ে 5–10 মিনিট</p>
-          <p>উত্তোলন সময়: 15–30 মিনিট (bKash, Nagad, Bank, USDT)</p>
+          <p className="font-semibold text-zinc-950">Support Hours: 24/7 Live Desk</p>
+          <p>Average Deposit Verification: 5–10 minutes</p>
+          <p>Withdrawal Processing: 15–30 minutes (bKash, Nagad, Bank, USDT)</p>
         </div>
 
         {sent ? (
           <div className="p-4 rounded-2xl bg-zinc-950 text-white text-xs space-y-1">
-            <p className="font-semibold">সাপোর্ট মেসেজ পাঠানো হয়েছে</p>
+            <p className="font-semibold">Support Message Sent</p>
             <p className="text-zinc-300">
-              আমাদের প্রতিনিধি আপনার বার্তা পেয়েছেন এবং শীঘ্রই উত্তর দেবেন।
+              Our support team has received your inquiry and will respond shortly.
             </p>
           </div>
         ) : (
@@ -859,14 +835,14 @@ export function CustomerServiceModal({
               required
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              placeholder="আপনার ডিপোজিট, উত্তোলন বা VIP প্ল্যান সম্পর্কে লিখুন..."
+              placeholder="Write your question about deposits, withdrawals, or VIP plans..."
               className="w-full p-3.5 rounded-xl border border-zinc-300 bg-white text-sm text-zinc-950 focus:outline-none focus:border-blue-600"
             />
             <button
               type="submit"
               className="w-full min-h-[46px] rounded-xl bg-[#0B1221] text-white font-semibold text-sm hover:bg-slate-800"
             >
-              বার্তা পাঠান
+              Send Message
             </button>
           </form>
         )}
@@ -876,12 +852,14 @@ export function CustomerServiceModal({
 }
 
 export function SideMenuDrawer({
+  siteName = 'NexasWorld',
   user,
   onClose,
   onNavigateTab,
   onOpenSubPage,
   onSignOut,
 }: {
+  siteName?: string;
   user: UserProfile;
   onClose: () => void;
   onNavigateTab: (tab: 'home' | 'products' | 'team' | 'profile') => void;
@@ -896,13 +874,13 @@ export function SideMenuDrawer({
         <div className="space-y-5">
           <div className="flex items-center justify-between pb-4 border-b border-zinc-800">
             <div>
-              <p className="font-display text-base font-bold text-white">NexasWorld</p>
+              <p className="font-display text-base font-bold text-white">{siteName}</p>
               <p className="font-mono text-xs text-zinc-400">{user.phone}</p>
             </div>
             <button
               type="button"
               onClick={onClose}
-              aria-label="মেনু বন্ধ করুন"
+              aria-label="Close menu"
               className="w-9 h-9 rounded-full bg-zinc-900 border border-zinc-800 text-white flex items-center justify-center"
             >
               <X className="w-4 h-4" />
@@ -911,17 +889,17 @@ export function SideMenuDrawer({
 
           <nav className="space-y-1 text-sm">
             {[
-              { label: 'হোম', action: () => onNavigateTab('home') },
-              { label: 'আমার পণ্য', action: () => onNavigateTab('products') },
-              { label: 'আমার টিম', action: () => onNavigateTab('team') },
-              { label: 'প্রোফাইল', action: () => onNavigateTab('profile') },
-              { label: 'রিচার্জ / ডিপোজিট', action: () => onOpenSubPage('recharge') },
-              { label: 'উত্তোলন', action: () => onOpenSubPage('withdraw') },
-              { label: 'ব্যাংক কার্ড সেটআপ', action: () => onOpenSubPage('bank-card') },
-              { label: 'দৈনিক বেতন প্ল্যান', action: () => onOpenSubPage('salary') },
-              { label: 'গিফট কোড', action: () => onOpenSubPage('gift') },
-              { label: 'লেনদেনের রেকর্ড', action: () => onOpenSubPage('records') },
-              { label: 'কাস্টমার সার্ভিস', action: () => onOpenSubPage('support') },
+              { label: 'Home', action: () => onNavigateTab('home') },
+              { label: 'My Products', action: () => onNavigateTab('products') },
+              { label: 'My Team', action: () => onNavigateTab('team') },
+              { label: 'Profile', action: () => onNavigateTab('profile') },
+              { label: 'Recharge / Deposit', action: () => onOpenSubPage('recharge') },
+              { label: 'Withdraw', action: () => onOpenSubPage('withdraw') },
+              { label: 'Bank Card Setup', action: () => onOpenSubPage('bank-card') },
+              { label: 'Daily Salary Plan', action: () => onOpenSubPage('salary') },
+              { label: 'Gift Code', action: () => onOpenSubPage('gift') },
+              { label: 'Transaction History', action: () => onOpenSubPage('records') },
+              { label: 'Customer Service', action: () => onOpenSubPage('support') },
             ].map((item) => (
               <button
                 key={item.label}
@@ -946,7 +924,7 @@ export function SideMenuDrawer({
           }}
           className="w-full min-h-[44px] rounded-full bg-white text-black font-semibold text-xs hover:bg-zinc-200"
         >
-          সাইন আউট
+          Sign Out
         </button>
       </div>
       <div className="flex-1" onClick={onClose} aria-hidden="true" />
@@ -965,11 +943,11 @@ export function NotificationsDrawer({
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="w-full sm:max-w-md bg-white text-black rounded-t-3xl sm:rounded-3xl border border-zinc-200 p-5 space-y-4 max-h-[80vh] flex flex-col">
         <div className="flex items-center justify-between">
-          <h2 className="font-display text-lg font-bold">নোটিফিকেশন</h2>
+          <h2 className="font-display text-lg font-bold">Notifications</h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="বন্ধ করুন"
+            aria-label="Close"
             className="w-9 h-9 rounded-full hover:bg-zinc-100 flex items-center justify-center"
           >
             <X className="w-5 h-5" />
@@ -978,15 +956,15 @@ export function NotificationsDrawer({
 
         <div className="overflow-y-auto space-y-2.5 pr-1">
           <div className="p-3.5 rounded-2xl bg-zinc-100 text-xs space-y-1">
-            <p className="font-bold text-black">VIP প্ল্যান সমূহ সক্রিয়</p>
+            <p className="font-bold text-black">VIP Plans Active</p>
             <p className="text-zinc-600">
-              সকল 30 দিনের অটোমোটিভ VIP বিনিয়োগ প্ল্যানের দৈনিক আয় সরাসরি আপনার উত্তোলন ব্যালেন্সে যোগ হয়।
+              Daily income from your automotive VIP investment plans is credited directly to your withdrawal balance.
             </p>
           </div>
           {transactions.slice(0, 5).map((txn) => (
             <div key={txn.id} className="p-3.5 rounded-2xl border border-zinc-200 text-xs space-y-0.5">
               <div className="flex justify-between font-semibold text-black">
-                <span>{TYPE_LABEL_BN[txn.type]}</span>
+                <span>{txn.type}</span>
                 <span className="font-mono tabular-nums">BDT {txn.amount.toLocaleString('en-US')}</span>
               </div>
               <p className="text-zinc-500">{txn.note}</p>

@@ -23,6 +23,7 @@
         "bankAccountNumber": { "type": "string", "maxLength": 128 },
         "bankCardVerified": { "type": "boolean" },
         "lastSalaryClaimDate": { "type": "string", "maxLength": 32 },
+        "lastDailyClaimAt": { "type": "string", "format": "date-time" },
         "redeemedCodes": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -58,7 +59,7 @@
         "daysClaimed": { "type": "number" },
         "lastClaimedAt": { "type": "string", "format": "date-time" },
         "purchasedAt": { "type": "string", "format": "date-time" },
-        "image": { "type": "string", "maxLength": 300 },
+        "image": { "type": "string", "maxLength": 500 },
         "status": { "type": "string", "enum": ["Active", "Completed"] }
       },
       "required": [
@@ -176,9 +177,12 @@
     },
     "AppConfig": {
       "title": "AppConfig",
-      "description": "Live app configuration for Telegram links, bonus, VIP plans, and active payment numbers.",
+      "description": "Live app configuration for website name, logo, hero banners, Telegram links, bonus, VIP plans, and active payment numbers.",
       "type": "object",
       "properties": {
+        "siteName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "heroBanners": { "type": "array" },
         "telegramGroupUrl": { "type": "string", "maxLength": 300 },
         "supportUrl": { "type": "string", "maxLength": 300 },
         "welcomeNotice": { "type": "string", "maxLength": 500 },
@@ -205,6 +209,33 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "referralCode", "createdAt"]
+    },
+    "TeamMemberRecord": {
+      "title": "TeamMemberRecord",
+      "description": "Masked non-PII referral tree entry owned by referrer UID.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "maskedPhone": { "type": "string", "maxLength": 64 },
+        "level": { "type": "number" },
+        "validVip": { "type": "boolean" },
+        "totalInvested": { "type": "number" },
+        "commissionEarned": { "type": "number" },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "memberUid",
+        "maskedPhone",
+        "level",
+        "validVip",
+        "totalInvested",
+        "commissionEarned",
+        "joinedAt"
+      ]
     },
     "AdminRole": {
       "title": "AdminRole",
@@ -240,11 +271,15 @@
     },
     "/config/{configId}": {
       "schema": { "$ref": "#/entities/AppConfig" },
-      "description": "Global live app settings and payment numbers."
+      "description": "Global live app branding, banners, VIP plans, settings, and payment numbers."
     },
     "/referrals/{referralCode}": {
       "schema": { "$ref": "#/entities/ReferralIndex" },
       "description": "Non-PII referral code ownership lookup."
+    },
+    "/team_members/{memberDocId}": {
+      "schema": { "$ref": "#/entities/TeamMemberRecord" },
+      "description": "Masked non-PII team referral relationship records."
     },
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminRole" },

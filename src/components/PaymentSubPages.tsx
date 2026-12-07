@@ -53,20 +53,20 @@ interface ChannelOption {
 
 const DEFAULT_CHANNELS: Record<GatewayMethodId, Omit<ChannelOption, 'agentNumber' | 'typeLabel'>[]> = {
   bKash: [
-    { id: 'GOPAY-BK', label: 'GOPAY-BK', rangeLabel: 'সীমা: 300 - 50K', min: 300, max: 50000 },
-    { id: 'PopoPay-PSBK', label: 'PopoPay-PSBK', rangeLabel: 'সীমা: 300 - 25K', min: 300, max: 25000 },
-    { id: 'GoPayPS-BKASH', label: 'GoPayPS-BKASH', rangeLabel: 'সীমা: 300 - 50K', min: 300, max: 50000 },
-    { id: 'OPPAY-BK', label: 'OPPAY-BK', rangeLabel: 'সীমা: 300 - 30K', min: 300, max: 30000 },
+    { id: 'GOPAY-BK', label: 'GOPAY-BK', rangeLabel: 'Limit: 300 - 50K', min: 300, max: 50000 },
+    { id: 'PopoPay-PSBK', label: 'PopoPay-PSBK', rangeLabel: 'Limit: 300 - 25K', min: 300, max: 25000 },
+    { id: 'GoPayPS-BKASH', label: 'GoPayPS-BKASH', rangeLabel: 'Limit: 300 - 50K', min: 300, max: 50000 },
+    { id: 'OPPAY-BK', label: 'OPPAY-BK', rangeLabel: 'Limit: 300 - 30K', min: 300, max: 30000 },
   ],
   Nagad: [
-    { id: 'GOPAY-NG', label: 'GOPAY-NG', rangeLabel: 'সীমা: 300 - 50K', min: 300, max: 50000 },
-    { id: 'PopoPay-PSNG', label: 'PopoPay-PSNG', rangeLabel: 'সীমা: 300 - 25K', min: 300, max: 25000 },
-    { id: 'OPPAY-NG', label: 'OPPAY-NG', rangeLabel: 'সীমা: 300 - 30K', min: 300, max: 30000 },
-    { id: 'SHPAY-NG', label: 'SHPAY-NG', rangeLabel: 'সীমা: 300 - 50K', min: 300, max: 50000 },
+    { id: 'GOPAY-NG', label: 'GOPAY-NG', rangeLabel: 'Limit: 300 - 50K', min: 300, max: 50000 },
+    { id: 'PopoPay-PSNG', label: 'PopoPay-PSNG', rangeLabel: 'Limit: 300 - 25K', min: 300, max: 25000 },
+    { id: 'OPPAY-NG', label: 'OPPAY-NG', rangeLabel: 'Limit: 300 - 30K', min: 300, max: 30000 },
+    { id: 'SHPAY-NG', label: 'SHPAY-NG', rangeLabel: 'Limit: 300 - 50K', min: 300, max: 50000 },
   ],
   USDT: [
-    { id: 'USDT-TRC20', label: 'USDT-TRC20', rangeLabel: 'সীমা: 300 - 100K (+2%)', min: 300, max: 100000 },
-    { id: 'USDT-BEP20', label: 'USDT-BEP20', rangeLabel: 'সীমা: 300 - 100K (+2%)', min: 300, max: 100000 },
+    { id: 'USDT-TRC20', label: 'USDT-TRC20', rangeLabel: 'Limit: 300 - 100K (+2%)', min: 300, max: 100000 },
+    { id: 'USDT-BEP20', label: 'USDT-BEP20', rangeLabel: 'Limit: 300 - 100K (+2%)', min: 300, max: 100000 },
   ],
 };
 
@@ -109,7 +109,7 @@ export function RechargeView({
       return {
         ...ch,
         agentNumber: matchedAdmin?.number || fallbackNumber,
-        typeLabel: matchedAdmin?.typeLabel || 'পার্সোনাল (সেন্ড মানি)',
+        typeLabel: matchedAdmin?.typeLabel || 'Personal (Send Money)',
       };
     });
 
@@ -118,7 +118,7 @@ export function RechargeView({
         baseChannels.unshift({
           id: pn.id,
           label: pn.channelLabel,
-          rangeLabel: 'সীমা: 300 - 50K',
+          rangeLabel: 'Limit: 300 - 50K',
           min: 300,
           max: 50000,
           agentNumber: pn.number,
@@ -169,7 +169,7 @@ export function RechargeView({
     setError(null);
     if (!Number.isFinite(amount) || amount < selectedChannel.min || amount > selectedChannel.max) {
       setError(
-        `${selectedChannel.label} চ্যানেলের জন্য ডিপোজিট পরিমাণ ${selectedChannel.min.toLocaleString('en-US')} থেকে ${selectedChannel.max.toLocaleString('en-US')} BDT এর মধ্যে হতে হবে।`
+        `Deposit amount for ${selectedChannel.label} must be between ${selectedChannel.min.toLocaleString('en-US')} and ${selectedChannel.max.toLocaleString('en-US')} BDT.`
       );
       return;
     }
@@ -189,7 +189,7 @@ export function RechargeView({
   };
 
   const handleCashierStatusRefresh = () => {
-    setStatusMessage(`অর্ডার স্ট্যাটাস আপডেট হয়েছে · ${new Date().toLocaleTimeString('en-US')}`);
+    setStatusMessage(`Order status refreshed · ${new Date().toLocaleTimeString('en-US')}`);
   };
 
   const handleCashierSubmit = async (e: FormEvent) => {
@@ -197,7 +197,7 @@ export function RechargeView({
     setError(null);
     const cleanedTx = txId.trim();
     if (cleanedTx.length < 4) {
-      setError('TrxID অবশ্যই পূরণ করতে হবে! (কমপক্ষে 4 অক্ষরের TrxID দিন)');
+      setError('TrxID is required! Please enter a valid Transaction ID (at least 4 characters).');
       return;
     }
     setLoading(true);
@@ -213,7 +213,7 @@ export function RechargeView({
       setStep('receipt');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'পেমেন্ট সাবমিট ব্যর্থ হয়েছে');
+      setError(err instanceof Error ? err.message : 'Payment submission failed.');
     } finally {
       setLoading(false);
     }
@@ -226,10 +226,8 @@ export function RechargeView({
       ? 'from-[#F15A22] to-[#DC2626]'
       : 'from-[#0E9F6E] to-[#047857]';
 
-  const methodBnLabel = method === 'bKash' ? 'বিকাশ' : method === 'Nagad' ? 'নগদ' : 'USDT';
-
   // =========================================================================
-  // PAGE 2: SEPARATE CASHIER GATEWAY PAGE (Distinct Color per Nagad/bKash)
+  // PAGE 2: SEPARATE CASHIER GATEWAY PAGE
   // =========================================================================
   if (step === 'cashier') {
     const isCrypto = method === 'USDT';
@@ -253,26 +251,26 @@ export function RechargeView({
         : 'bg-[#0A6B3B] hover:bg-[#08552F]';
     const walletMethodTitle =
       method === 'bKash'
-        ? 'বিকাশ সেন্ড মানি'
+        ? 'bKash Send Money'
         : method === 'Nagad'
-        ? 'নগদ সেন্ড মানি'
-        : 'USDT ডিপোজিট (+2% বোনাস)';
+        ? 'Nagad Send Money'
+        : 'USDT Deposit (+2% Bonus)';
     const walletInstruction =
       method === 'bKash'
-        ? 'এই বিকাশ পার্সোনাল অ্যাকাউন্টে টাকা পাঠাতে অবশ্যই '
+        ? 'To send funds to this bKash Personal account, please use '
         : method === 'Nagad'
-        ? 'এই নগদ পার্সোনাল অ্যাকাউন্টে টাকা পাঠাতে অবশ্যই '
-        : 'নিচের ওয়ালেট অ্যাড্রেসে সঠিক পরিমাণ ';
+        ? 'To send funds to this Nagad Personal account, please use '
+        : 'Transfer the exact amount via ';
 
     const guideItems = [
-      { label: 'সেন্ড মানি', icon: Send, color: 'text-[#E2136E]', highlight: true },
-      { label: 'মোবাইল রিচার্জ', icon: Smartphone, color: 'text-emerald-600', highlight: false },
-      { label: 'ক্যাশ আউট', icon: Banknote, color: 'text-cyan-600', highlight: false },
-      { label: 'পেমেন্ট', icon: ShoppingBag, color: 'text-amber-500', highlight: false },
-      { label: 'অ্যাড মানি', icon: PlusCircle, color: 'text-purple-600', highlight: false },
-      { label: 'পে বিল', icon: Lightbulb, color: 'text-amber-500', highlight: false },
-      { label: 'সেভিংস', icon: PiggyBank, color: 'text-pink-500', highlight: false },
-      { label: 'ডোনেশন', icon: Heart, color: 'text-rose-500', highlight: false },
+      { label: 'Send Money', icon: Send, color: 'text-[#E2136E]', highlight: true },
+      { label: 'Mobile Recharge', icon: Smartphone, color: 'text-emerald-600', highlight: false },
+      { label: 'Cash Out', icon: Banknote, color: 'text-cyan-600', highlight: false },
+      { label: 'Payment', icon: ShoppingBag, color: 'text-amber-500', highlight: false },
+      { label: 'Add Money', icon: PlusCircle, color: 'text-purple-600', highlight: false },
+      { label: 'Pay Bill', icon: Lightbulb, color: 'text-amber-500', highlight: false },
+      { label: 'Savings', icon: PiggyBank, color: 'text-pink-500', highlight: false },
+      { label: 'Donation', icon: Heart, color: 'text-rose-500', highlight: false },
     ];
 
     return (
@@ -285,7 +283,7 @@ export function RechargeView({
               onClick={handleCashierStatusRefresh}
               className="px-3.5 py-2 min-h-[38px] rounded-md bg-white border border-slate-200 text-xs font-semibold text-slate-800 hover:bg-slate-50 active:scale-[0.98] transition-all shadow-xs"
             >
-              স্ট্যাটাস রিফ্রেশ করুন
+              Refresh Status
             </button>
             <button
               type="button"
@@ -293,7 +291,7 @@ export function RechargeView({
               className="px-3 py-2 min-h-[38px] rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-950 inline-flex items-center gap-1"
             >
               <ChevronLeft className="w-4 h-4" />
-              ফিরে যান
+              Back
             </button>
           </div>
 
@@ -310,15 +308,15 @@ export function RechargeView({
                 BDT {amount.toLocaleString('en-US')}
               </p>
               <p className="text-xs sm:text-sm font-medium text-white/90 mt-0.5">
-                {isCrypto ? 'কম বা বেশি পাঠাবেন না' : 'কম বা বেশি সেন্ড মানি করবেন না'}
+                {isCrypto ? 'Send the exact amount only' : 'Send Money the exact amount only'}
               </p>
             </div>
             <div className="text-right shrink-0">
               <div className="inline-flex items-center gap-1.5">
                 <span className={`px-2 py-0.5 rounded bg-white ${cashierAccentText} font-display text-xs font-extrabold`}>
-                  পেমেন্ট
+                  PAYMENT
                 </span>
-                <span className="font-display text-sm font-medium tracking-wider">সার্ভিস</span>
+                <span className="font-display text-sm font-medium tracking-wider">CASHIER</span>
               </div>
               <p className="font-mono text-xs text-white/90 tabular-nums mt-1">
                 {formatTimer(countdownSec)}
@@ -328,10 +326,11 @@ export function RechargeView({
 
           <form onSubmit={handleCashierSubmit} className="p-4 sm:p-5 space-y-4">
             <p className="text-xs sm:text-sm font-bold text-[#DC2626] leading-snug">
-              আপনি যদি টাকার পরিমাণ পরিবর্তন করেন (BDT {amount.toLocaleString('en-US')}), তবে আপনার অ্যাকাউন্টে টাকা যোগ হবে না।
+              Warning: If you send an amount different from BDT {amount.toLocaleString('en-US')},
+              your deposit will not be credited automatically.
             </p>
 
-            {/* Method Brand Banner with Real Uploaded Logo */}
+            {/* Method Brand Banner */}
             <div className={`${cashierHeaderBg} text-white rounded-xl px-4 py-3 flex items-center gap-3 shadow-sm`}>
               <span className="w-11 h-11 rounded-full bg-white overflow-hidden flex items-center justify-center shrink-0 p-1 shadow-xs">
                 {method === 'bKash' ? (
@@ -353,7 +352,7 @@ export function RechargeView({
               <div>
                 <p className="font-display text-sm sm:text-base font-bold">{walletMethodTitle}</p>
                 <p className="text-[11px] text-white/90">
-                  চ্যানেল · {selectedChannel.label} ({selectedChannel.typeLabel})
+                  Channel · {selectedChannel.label} ({selectedChannel.typeLabel})
                 </p>
               </div>
             </div>
@@ -361,14 +360,14 @@ export function RechargeView({
             {/* Wallet No & Copy Box */}
             <div className="space-y-2">
               <p className="text-sm font-bold text-slate-900">
-                ওয়ালেট নম্বর <span className="text-purple-600">*</span>
+                Wallet Number <span className="text-purple-600">*</span>
               </p>
               <p className="text-xs sm:text-sm text-slate-800">
                 {walletInstruction}
                 <strong className="text-[#DC2626]">
-                  {isCrypto ? 'USDT ট্রান্সফার' : 'সেন্ড মানি'}
+                  {isCrypto ? 'USDT Transfer' : 'Send Money'}
                 </strong>{' '}
-                ব্যবহার করুন
+                to this wallet:
               </p>
 
               <div className="rounded-xl bg-[#F4F5F7] border border-slate-200 px-4 py-3 flex items-center justify-between gap-3">
@@ -378,11 +377,11 @@ export function RechargeView({
                 <button
                   type="button"
                   onClick={handleCopyAgent}
-                  aria-label="নম্বর কপি করুন"
+                  aria-label="Copy wallet number"
                   className={`min-h-[38px] px-2.5 rounded-lg ${cashierAccentText} hover:bg-slate-200/60 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0`}
                 >
                   {copiedWallet ? <Check className="w-4 h-4" /> : <Copy className="w-5 h-5" />}
-                  <span>{copiedWallet ? 'কপি হয়েছে' : 'কপি'}</span>
+                  <span>{copiedWallet ? 'Copied' : 'Copy'}</span>
                 </button>
               </div>
             </div>
@@ -425,15 +424,15 @@ export function RechargeView({
                     <ZoomIn className="w-3.5 h-3.5" />
                   </span>
                 </div>
-                <p className="text-right text-[11px] text-slate-500">গাইডলাইন বড় করে দেখতে ট্যাপ করুন</p>
+                <p className="text-right text-[11px] text-slate-500">Tap to view step-by-step instructions</p>
               </div>
             )}
 
             {/* Required TrxID Field */}
             <div className="space-y-2 pt-1">
               <label htmlFor="cashier-trxid" className="block text-xs sm:text-sm font-bold text-slate-950">
-                {isCrypto ? 'ট্রানজেকশন হ্যাশ / TxID লিখুন ' : 'সেন্ড মানির TrxID নাম্বারটি লিখুন '}
-                <span className="text-[#DC2626]">(প্রয়োজন)</span>
+                {isCrypto ? 'Enter Transaction Hash / TxID ' : 'Enter Send Money TrxID '}
+                <span className="text-[#DC2626]">(Required)</span>
               </label>
               <input
                 id="cashier-trxid"
@@ -441,7 +440,7 @@ export function RechargeView({
                 required
                 value={txId}
                 onChange={(e) => setTxId(e.target.value)}
-                placeholder="TrxID অবশ্যই পূরণ করতে হবে!"
+                placeholder="TrxID is required (e.g. 9G7H6K2L)"
                 className="w-full min-h-[48px] px-4 rounded-xl border-2 border-[#DC2626] bg-white font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-900"
               />
             </div>
@@ -457,7 +456,7 @@ export function RechargeView({
               disabled={loading}
               className={`w-full min-h-[50px] rounded-xl ${cashierButtonBg} text-white font-semibold text-sm active:scale-[0.98] transition-all disabled:opacity-50`}
             >
-              {loading ? 'সাবমিট হচ্ছে...' : 'পেমেন্ট নিশ্চিত করুন'}
+              {loading ? 'Submitting...' : 'Confirm Payment'}
             </button>
           </form>
         </div>
@@ -467,28 +466,28 @@ export function RechargeView({
           <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
             <div className="w-full max-w-sm bg-white text-slate-900 rounded-3xl p-5 space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="font-display text-base font-bold">কিভাবে সেন্ড মানি করবেন (নির্দেশিকা)</h3>
+                <h3 className="font-display text-base font-bold">How to Send Money</h3>
                 <button
                   type="button"
                   onClick={() => setZoomGuide(false)}
-                  aria-label="বন্ধ করুন"
+                  aria-label="Close"
                   className="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
               <ol className="space-y-2 text-xs text-slate-700 list-decimal list-inside leading-relaxed">
-                <li>আপনার {methodBnLabel} অ্যাপ খুলুন এবং <strong>সেন্ড মানি</strong> অপশনে যান।</li>
-                <li>পার্সোনাল নম্বর <strong className="font-mono text-slate-950">{selectedChannel.agentNumber}</strong> দিন।</li>
-                <li>সঠিক পরিমাণ <strong className="font-mono text-slate-950">BDT {amount.toLocaleString('en-US')}</strong> পাঠিয়ে পিন দিয়ে নিশ্চিত করুন।</li>
-                <li>লেনদেন সফল হওয়ার পর প্রাপ্ত <strong>TrxID</strong> কপি করে নিচের ঘরে বসিয়ে সাবমিট করুন।</li>
+                <li>Open your {method} app and select <strong>Send Money</strong>.</li>
+                <li>Enter Personal Number <strong className="font-mono text-slate-950">{selectedChannel.agentNumber}</strong>.</li>
+                <li>Send the exact amount <strong className="font-mono text-slate-950">BDT {amount.toLocaleString('en-US')}</strong> and confirm with your PIN.</li>
+                <li>Copy the <strong>TrxID</strong> from the confirmation SMS/receipt, paste it below, and submit.</li>
               </ol>
               <button
                 type="button"
                 onClick={() => setZoomGuide(false)}
                 className={`w-full min-h-[44px] rounded-xl ${cashierButtonBg} text-white text-xs font-semibold`}
               >
-                বুঝেছি
+                Got It
               </button>
             </div>
           </div>
@@ -509,28 +508,28 @@ export function RechargeView({
             <Check className="w-7 h-7" />
           </div>
           <div>
-            <h1 className="font-display text-xl font-bold">ডিপোজিট রিকোয়েস্ট জমা হয়েছে</h1>
+            <h1 className="font-display text-xl font-bold">Deposit Request Submitted</h1>
             <p className="text-xs text-slate-500 mt-1">
-              আপনার ডিপোজিট রিকোয়েস্ট পাঠানো হয়েছে। অ্যাডমিন কনফার্ম করলে ব্যালেন্সে যোগ হবে।
+              Your deposit request has been received. Your recharge balance will be credited once verified by admin.
             </p>
           </div>
 
           <dl className="rounded-2xl bg-slate-100 p-4 space-y-2 text-xs sm:text-sm text-left">
             <div className="flex justify-between">
-              <dt className="text-slate-500">মাধ্যম ও চ্যানেল</dt>
+              <dt className="text-slate-500">Method &amp; Channel</dt>
               <dd className="font-semibold text-slate-950">
-                {methodBnLabel} · {selectedChannel.label}
+                {method} · {selectedChannel.label}
               </dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-slate-500">পরিমাণ</dt>
+              <dt className="text-slate-500">Amount</dt>
               <dd className="font-mono font-bold text-slate-950 tabular-nums">
                 BDT {amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
               </dd>
             </div>
             {bonusAmount > 0 && (
               <div className="flex justify-between">
-                <dt className="text-slate-500">USDT +2% বোনাস</dt>
+                <dt className="text-slate-500">USDT +2% Bonus</dt>
                 <dd className="font-mono font-bold text-emerald-600 tabular-nums">
                   +BDT {bonusAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                 </dd>
@@ -541,8 +540,8 @@ export function RechargeView({
               <dd className="font-mono font-semibold text-slate-950">{receiptTxId}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-slate-500">স্ট্যাটাস</dt>
-              <dd className="font-semibold text-amber-600">অ্যাডমিন যাচাইয়ের অপেক্ষায়</dd>
+              <dt className="text-slate-500">Status</dt>
+              <dd className="font-semibold text-amber-600">Pending Admin Review</dd>
             </div>
           </dl>
 
@@ -552,14 +551,14 @@ export function RechargeView({
               onClick={onOpenHistory}
               className="min-h-[46px] rounded-xl border border-slate-300 text-slate-900 text-xs sm:text-sm font-semibold hover:bg-slate-100"
             >
-              ডিপোজিট ইতিহাস
+              Deposit History
             </button>
             <button
               type="button"
               onClick={onBack}
               className={`min-h-[46px] rounded-xl bg-gradient-to-r ${themeGradient} text-white text-xs sm:text-sm font-semibold hover:opacity-95`}
             >
-              সম্পন্ন
+              Done
             </button>
           </div>
         </div>
@@ -568,7 +567,7 @@ export function RechargeView({
   }
 
   // =========================================================================
-  // PAGE 1: DEPOSIT METHOD & CHANNEL SELECTION (Color Adapts to Nagad vs bKash)
+  // PAGE 1: DEPOSIT METHOD & CHANNEL SELECTION
   // =========================================================================
   return (
     <div className="max-w-lg mx-auto pb-20 sm:pb-6">
@@ -579,17 +578,17 @@ export function RechargeView({
             type="button"
             onClick={onBack}
             className="min-h-[40px] min-w-[40px] -ml-1 flex items-center justify-center rounded-full hover:bg-slate-100 text-slate-800"
-            aria-label="ফিরে যান"
+            aria-label="Back"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
-          <h1 className="font-display text-base sm:text-lg font-bold text-slate-900">ডিপোজিট</h1>
+          <h1 className="font-display text-base sm:text-lg font-bold text-slate-900">Deposit</h1>
           <button
             type="button"
             onClick={onOpenHistory}
             className="text-xs font-medium text-slate-600 hover:text-slate-950 whitespace-nowrap"
           >
-            ডিপোজিট ইতিহাস
+            Deposit History
           </button>
         </div>
 
@@ -598,16 +597,16 @@ export function RechargeView({
           <div className={`relative rounded-2xl bg-gradient-to-r ${themeGradient} text-white p-5 overflow-hidden shadow-md`}>
             <div className="flex items-center gap-2 text-xs font-medium text-white/95 mb-2">
               <Wallet className="w-4 h-4 text-amber-300" />
-              <span>রিচার্জ ব্যালেন্স</span>
+              <span>Recharge Balance</span>
             </div>
             <div className="flex items-center gap-3">
               <p className="font-mono text-2xl sm:text-3xl font-bold tabular-nums">
-                ৳{user.rechargeBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                BDT {user.rechargeBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
               </p>
               <button
                 type="button"
                 onClick={handleRefresh}
-                aria-label="ব্যালেন্স রিফ্রেশ করুন"
+                aria-label="Refresh balance"
                 className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors"
               >
                 <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
@@ -619,13 +618,13 @@ export function RechargeView({
             </div>
           </div>
 
-          {/* 3 Method Cards with Uploaded Real Nagad & bKash Logos */}
+          {/* 3 Method Cards */}
           <div className="grid grid-cols-3 gap-2.5">
             {(
               [
-                { id: 'Nagad', title: 'নগদ (Nagad)', activeClass: 'from-[#F15A22] to-[#DC2626]' },
-                { id: 'bKash', title: 'বিকাশ (bKash)', activeClass: 'from-[#E2136E] to-[#B80D58]' },
-                { id: 'USDT', title: 'USDT বোনাস', activeClass: 'from-[#0E9F6E] to-[#047857]' },
+                { id: 'Nagad', title: 'Nagad', activeClass: 'from-[#F15A22] to-[#DC2626]' },
+                { id: 'bKash', title: 'bKash', activeClass: 'from-[#E2136E] to-[#B80D58]' },
+                { id: 'USDT', title: 'USDT Bonus', activeClass: 'from-[#0E9F6E] to-[#047857]' },
               ] as const
             ).map((item) => {
               const active = method === item.id;
@@ -669,7 +668,7 @@ export function RechargeView({
           <div className="bg-white rounded-2xl border border-slate-100 p-4 space-y-3">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
               <CreditCard className={`w-4 h-4 ${method === 'Nagad' ? 'text-[#F15A22]' : method === 'bKash' ? 'text-[#E2136E]' : 'text-[#0E9F6E]'}`} />
-              <span>চ্যানেল নির্বাচন করুন · শুধুমাত্র সেন্ড মানি</span>
+              <span>Select Channel · Send Money Only</span>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
@@ -707,9 +706,9 @@ export function RechargeView({
           {/* Deposit Amount White Card */}
           <div className="bg-white rounded-2xl border border-slate-100 p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-bold text-slate-900">ডিপোজিট পরিমাণ</span>
+              <span className="text-sm font-bold text-slate-900">Deposit Amount</span>
               <span className="text-[11px] font-mono text-slate-500">
-                ৳{selectedChannel.min.toLocaleString('en-US')} - ৳{selectedChannel.max.toLocaleString('en-US')}
+                BDT {selectedChannel.min.toLocaleString('en-US')} - {selectedChannel.max.toLocaleString('en-US')}
               </span>
             </div>
 
@@ -730,21 +729,21 @@ export function RechargeView({
                         : 'bg-[#F7F8FA] text-slate-700 hover:bg-slate-200'
                     }`}
                   >
-                    ৳{preset >= 1000 ? `${preset / 1000}K` : preset}
+                    {preset >= 1000 ? `${preset / 1000}K` : preset}
                   </button>
                 );
               })}
             </div>
 
             <div className="relative flex items-center">
-              <span className="absolute left-3.5 font-mono text-base font-bold text-slate-900">৳</span>
+              <span className="absolute left-3.5 font-mono text-xs font-bold text-slate-700">BDT</span>
               <input
                 type="number"
                 min={selectedChannel.min}
                 max={selectedChannel.max}
                 value={amount || ''}
                 onChange={(e) => setAmount(Number(e.target.value))}
-                className="w-full min-h-[44px] pl-9 pr-4 rounded-xl border border-slate-200 bg-[#F7F8FA] font-mono text-sm font-bold text-slate-900 tabular-nums focus:outline-none focus:border-slate-900"
+                className="w-full min-h-[44px] pl-12 pr-4 rounded-xl border border-slate-200 bg-[#F7F8FA] font-mono text-sm font-bold text-slate-900 tabular-nums focus:outline-none focus:border-slate-900"
               />
             </div>
 
@@ -759,9 +758,9 @@ export function RechargeView({
         {/* Sticky Bottom Deposit Summary Bar */}
         <div className="bg-white border-t border-slate-200 px-4 py-3.5 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs text-slate-500 truncate">রিচার্জ মাধ্যম · {methodBnLabel} (সেন্ড মানি)</p>
+            <p className="text-xs text-slate-500 truncate">Method · {method} (Send Money)</p>
             <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">
-              চ্যানেল · {selectedChannel.label}
+              Channel · {selectedChannel.label}
             </p>
           </div>
           <button
@@ -769,7 +768,7 @@ export function RechargeView({
             onClick={handleProceedToCashier}
             className={`min-h-[44px] px-5 py-2.5 rounded-xl bg-gradient-to-r ${themeGradient} text-white font-mono text-xs sm:text-sm font-bold hover:opacity-95 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 shadow-md`}
           >
-            ডিপোজিট ৳{Number(amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+            Deposit BDT {Number(amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
           </button>
         </div>
       </div>
@@ -780,6 +779,7 @@ export function RechargeView({
 interface WithdrawViewProps {
   user: UserProfile;
   products: UserProduct[];
+  requirePassword?: boolean;
   onBack: () => void;
   onGoToPlans: () => void;
   onGoToBankCard: () => void;
@@ -789,6 +789,7 @@ interface WithdrawViewProps {
 export function WithdrawView({
   user,
   products,
+  requirePassword = true,
   onBack,
   onGoToPlans,
   onGoToBankCard,
@@ -807,18 +808,22 @@ export function WithdrawView({
     setError(null);
     const numAmount = Number(amount);
     if (!Number.isFinite(numAmount) || numAmount < 200) {
-      setError('সর্বনিম্ন উত্তোলন 200 BDT।');
+      setError('Minimum withdrawal amount is 200 BDT.');
       return;
     }
     if (numAmount > user.withdrawalBalance) {
-      setError('উত্তোলন ব্যালেন্স পর্যাপ্ত নয়।');
+      setError('Insufficient withdrawal balance.');
+      return;
+    }
+    if (requirePassword && !password.trim()) {
+      setError('Please enter your login password.');
       return;
     }
     setLoading(true);
     try {
-      await onSubmit({ amount: numAmount, password });
+      await onSubmit({ amount: numAmount, password: requirePassword ? password : '' });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'উত্তোলন ব্যর্থ হয়েছে');
+      setError(err instanceof Error ? err.message : 'Withdrawal submission failed.');
     } finally {
       setLoading(false);
     }
@@ -832,18 +837,18 @@ export function WithdrawView({
             type="button"
             onClick={onBack}
             className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full hover:bg-slate-100 text-slate-900"
-            aria-label="ফিরে যান"
+            aria-label="Back"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <h1 className="font-display text-base sm:text-lg font-bold">উত্তোলন</h1>
+          <h1 className="font-display text-base sm:text-lg font-bold">Withdraw</h1>
           <span className="w-10" />
         </div>
 
         <div className="p-5 space-y-4">
           <div className="rounded-2xl bg-gradient-to-r from-[#0B1325] to-[#1E3A8A] text-white p-4 flex items-center justify-between">
             <div>
-              <p className="text-xs text-sky-200">উত্তোলন ব্যালেন্স</p>
+              <p className="text-xs text-sky-200">Withdrawal Balance</p>
               <p className="font-mono text-xl font-bold tabular-nums">
                 BDT {user.withdrawalBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
               </p>
@@ -854,7 +859,7 @@ export function WithdrawView({
                 onClick={() => setAmount(String(Math.floor(user.withdrawalBalance)))}
                 className="min-h-[34px] px-3 rounded-full bg-white text-slate-950 text-xs font-bold"
               >
-                সর্বোচ্চ
+                Max
               </button>
             )}
           </div>
@@ -862,34 +867,34 @@ export function WithdrawView({
           {!hasPackage ? (
             <div className="rounded-2xl bg-red-50 border border-red-200 p-4 space-y-3 text-center">
               <p className="text-xs sm:text-sm font-semibold text-red-700">
-                উত্তোলন করতে হলে আগে রিচার্জ করে কমপক্ষে 1 টি VIP প্যাকেজ কিনতে হবে।
+                You must activate at least 1 VIP package before making a withdrawal.
               </p>
               <button
                 type="button"
                 onClick={onGoToPlans}
                 className="w-full min-h-[44px] rounded-full bg-[#0B1221] text-white text-xs font-semibold"
               >
-                VIP প্যাকেজ দেখুন
+                View VIP Packages
               </button>
             </div>
           ) : !hasBankCard ? (
             <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 space-y-3 text-center">
               <p className="text-xs sm:text-sm font-semibold text-amber-800">
-                উত্তোলন করার আগে আপনার ব্যাংক কার্ড সেটআপ সম্পন্ন করতে হবে।
+                Please complete your bank card setup before withdrawing funds.
               </p>
               <button
                 type="button"
                 onClick={onGoToBankCard}
                 className="w-full min-h-[44px] rounded-full bg-gradient-to-r from-[#2563EB] to-[#0EA5E9] text-white text-xs font-semibold"
               >
-                ব্যাংক কার্ড সেটআপ করুন
+                Setup Bank Card
               </button>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="rounded-2xl bg-slate-100 border border-slate-200 p-3.5 flex items-center justify-between gap-3">
                 <div className="text-xs space-y-0.5">
-                  <p className="text-slate-500">সংযুক্ত ব্যাংক কার্ড · {user.bankName}</p>
+                  <p className="text-slate-500">Linked Payout Account · {user.bankName}</p>
                   <p className="font-mono font-bold text-slate-900">{user.bankAccountNumber}</p>
                   <p className="text-slate-600">{user.bankHolderName}</p>
                 </div>
@@ -898,7 +903,7 @@ export function WithdrawView({
                   onClick={onGoToBankCard}
                   className="text-xs font-semibold text-blue-600 hover:underline shrink-0"
                 >
-                  পরিবর্তন
+                  Change
                 </button>
               </div>
 
@@ -914,25 +919,27 @@ export function WithdrawView({
                 required
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                placeholder="পরিমাণ লিখুন (সর্বনিম্ন 200 BDT)"
+                placeholder="Enter amount (Minimum 200 BDT)"
                 className="w-full min-h-[46px] px-4 rounded-full border border-slate-300 bg-white font-mono text-sm text-slate-900 tabular-nums focus:outline-none focus:border-blue-600"
               />
 
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="লগইন পাসওয়ার্ড (ডেমো: 123456)"
-                className="w-full min-h-[46px] px-4 rounded-full border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:border-blue-600"
-              />
+              {requirePassword && (
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your login password"
+                  className="w-full min-h-[46px] px-4 rounded-full border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:border-blue-600"
+                />
+              )}
 
               <button
                 type="submit"
                 disabled={loading}
                 className="w-full min-h-[48px] rounded-full bg-gradient-to-r from-[#2563EB] to-[#0EA5E9] text-white font-semibold text-sm hover:opacity-95 active:scale-[0.98] transition-all"
               >
-                {loading ? 'জমা হচ্ছে...' : 'উত্তোলন নিশ্চিত করুন'}
+                {loading ? 'Submitting...' : 'Confirm Withdrawal'}
               </button>
             </form>
           )}

@@ -17,7 +17,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
-    let displayMessage = error.message || 'একটি অপ্রত্যাশিত ত্রুটি ঘটেছে।';
+    let displayMessage = error.message || 'An unexpected error occurred.';
     try {
       const parsed = JSON.parse(displayMessage) as {
         error?: string;
@@ -25,7 +25,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         path?: string | null;
       };
       if (parsed && parsed.error && parsed.operationType) {
-        displayMessage = `ডাটাবেস ত্রুটি (${parsed.operationType}${
+        displayMessage = `Database error (${parsed.operationType}${
           parsed.path ? ` · ${parsed.path}` : ''
         }): ${parsed.error}`;
       }
@@ -54,7 +54,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             </div>
             <div className="space-y-1.5">
               <h1 className="font-display text-lg font-bold text-slate-950">
-                সিস্টেম ত্রুটি পাওয়া গেছে
+                Application Error Detected
               </h1>
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed break-words">
                 {this.state.message}
@@ -66,7 +66,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               className="w-full min-h-[44px] rounded-full bg-[#0B1221] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 hover:bg-slate-800"
             >
               <RotateCcw className="w-4 h-4" />
-              আবার চেষ্টা করুন
+              Reload Application
             </button>
           </div>
         </div>

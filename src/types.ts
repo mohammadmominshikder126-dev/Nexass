@@ -111,7 +111,17 @@ export interface PaymentNumberEntry {
   typeLabel: string;
 }
 
+export interface HeroBanner {
+  id: string;
+  title: string;
+  subtitle: string;
+  imageUrl: string;
+}
+
 export interface PublicAppConfig {
+  siteName: string;
+  logoUrl: string;
+  heroBanners: HeroBanner[];
   telegramGroupUrl: string;
   supportUrl: string;
   welcomeNotice: string;

@@ -46,10 +46,10 @@ export function ProductsView({
     <div className="space-y-4 sm:space-y-5">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-lg sm:text-xl font-bold text-white">আমার পণ্য</h1>
+          <h1 className="font-display text-lg sm:text-xl font-bold text-white">My Products</h1>
           {subTab === 'active' && (
             <p className="text-xs text-sky-300 mt-0.5">
-              প্রতি 24 ঘণ্টা পরপর আপনার সক্রিয় পণ্যের আয় সংগ্রহ করুন
+              Collect daily earnings from your active VIP plans every 24 hours
             </p>
           )}
         </div>
@@ -64,7 +64,7 @@ export function ProductsView({
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            VIP প্ল্যান
+            VIP Plans
           </button>
           <button
             type="button"
@@ -75,7 +75,7 @@ export function ProductsView({
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            আমার পণ্য ({products.length})
+            My Products ({products.length})
           </button>
         </div>
       </div>
@@ -89,13 +89,13 @@ export function ProductsView({
       ) : products.length === 0 ? (
         <div className="rounded-2xl bg-[#101A30] border border-slate-800 p-8 text-center space-y-3">
           <Car className="w-8 h-8 text-sky-400 mx-auto" />
-          <p className="text-sm text-slate-200 font-medium">আপনার কোনো সক্রিয় পণ্য নেই।</p>
+          <p className="text-sm text-slate-200 font-medium">You do not have any active products yet.</p>
           <button
             type="button"
             onClick={() => setSubTab('catalog')}
             className="px-5 py-2.5 min-h-[42px] rounded-full bg-[#0EA5E9] text-white font-semibold text-xs hover:bg-sky-400"
           >
-            VIP প্ল্যান দেখুন
+            Browse VIP Plans
           </button>
         </div>
       ) : (
@@ -130,12 +130,12 @@ export function ProductsView({
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="font-display text-base font-bold text-slate-950">{item.tier}</h3>
                       <span className="text-xs font-semibold text-sky-600">
-                        {isCompleted ? 'সম্পন্ন' : 'সক্রিয়'}
+                        {isCompleted ? 'Completed' : 'Active'}
                       </span>
                     </div>
                     <p className="text-xs text-slate-500 truncate mb-1.5">{item.modelName}</p>
                     <div className="flex items-center justify-between text-xs">
-                      <span className="text-slate-600">দৈনিক আয়</span>
+                      <span className="text-slate-600">Daily Income</span>
                       <span className="font-mono font-bold text-red-600 tabular-nums">
                         {item.dailyIncome.toLocaleString('en-US', { minimumFractionDigits: 2 })} BDT
                       </span>
@@ -147,19 +147,19 @@ export function ProductsView({
                   <div className="rounded-xl bg-slate-100 border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-2 text-slate-700 font-medium">
                       <Clock className="w-4 h-4 text-sky-600 shrink-0" />
-                      <span>24 ঘণ্টার রিমাইন্ডার</span>
+                      <span>24h Claim Timer</span>
                     </div>
                     <span className="font-mono font-bold text-slate-950 tabular-nums">
-                      {waiting24h ? formatCountdown(msRemaining) : 'ক্লেইম প্রস্তুত'}
+                      {waiting24h ? formatCountdown(msRemaining) : 'Ready to Claim'}
                     </span>
                   </div>
                 )}
 
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-xs text-slate-600">
-                    <span>মেয়াদ প্রগ্রেস</span>
+                    <span>Cycle Progress</span>
                     <span className="font-mono font-medium tabular-nums">
-                      দিন {item.daysClaimed} / {item.validityDays}
+                      Day {item.daysClaimed} / {item.validityDays}
                     </span>
                   </div>
                   <div className="h-2 rounded-full bg-slate-200 overflow-hidden">
@@ -181,16 +181,16 @@ export function ProductsView({
                   }`}
                 >
                   {claimingId === item.id ? (
-                    'প্রসেসিং হচ্ছে...'
+                    'Processing...'
                   ) : isCompleted ? (
-                    'মেয়াদ সম্পন্ন'
+                    'Cycle Completed'
                   ) : waiting24h ? (
                     <>
                       <Check className="w-4 h-4" />
-                      24 ঘণ্টা পর ক্লেইম ({formatCountdown(msRemaining)})
+                      Claim in {formatCountdown(msRemaining)}
                     </>
                   ) : (
-                    `দৈনিক আয় সংগ্রহ করুন · BDT ${item.dailyIncome.toLocaleString('en-US')}`
+                    `Collect Daily Income · BDT ${item.dailyIncome.toLocaleString('en-US')}`
                   )}
                 </button>
               </article>

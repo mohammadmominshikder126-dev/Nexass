@@ -9,26 +9,40 @@ import {
 } from 'firebase/auth';
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocFromServer,
   getDocs,
   getFirestore,
+  limit,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
   type Unsubscribe,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
+import {
+  createDefaultPublicConfig,
+  DEFAULT_HERO_BANNERS,
+  GIFT_CODE_CATALOG,
+  VIP_PLANS,
+} from './data/plans';
 import type {
   AdminDepositRequest,
+  AdminOverviewData,
   AdminWithdrawRequest,
+  HeroBanner,
   PayoutMethod,
   PublicAppConfig,
+  TeamMember,
+  TransactionRecord,
+  UserAccountBundle,
   UserProduct,
   UserProfile,
   VipPlan,
@@ -118,6 +132,29 @@ export function isBootstrapAdminUser(user: User | null): boolean {
   );
 }
 
+export async function checkIsAdminUser(user: User | null): Promise<boolean> {
+  if (!isVerifiedFirebaseUser(user)) return false;
+  if (isBootstrapAdminUser(user)) return true;
+  const safeUid = sanitizeDocId(user.uid, 'adm');
+  const path = `admins/${safeUid}`;
+  try {
+    const snap = await getDoc(doc(db, 'admins', safeUid));
+    return snap.exists();
+  } catch {
+    return false;
+  }
+}
+
+export async function getFirebaseIdToken(): Promise<string | null> {
+  const user = auth.currentUser;
+  if (!user) return null;
+  try {
+    return await user.getIdToken();
+  } catch {
+    return null;
+  }
+}
+
 export async function signInWithGoogle(): Promise<User> {
   try {
     const cred = await signInWithPopup(auth, googleProvider);
@@ -126,14 +163,14 @@ export async function signInWithGoogle(): Promise<User> {
     const code = (err as { code?: string })?.code || '';
     if (code === 'auth/unauthorized-domain') {
       throw new Error(
-        'এই কাস্টম ডোমেইনে Google লগইন অনুমোদিত নয়। অনুগ্রহ করে মোবাইল নম্বর দিয়ে লগইন/রেজিস্টার করুন।'
+        'Google Sign-In is not authorized on this custom domain. Please add the domain in Firebase Console or use mobile login.'
       );
     }
     if (code === 'auth/popup-blocked') {
-      throw new Error('ব্রাউজারে পপ-আপ ব্লক করা আছে। পপ-আপ অনুমতি দিয়ে আবার চেষ্টা করুন।');
+      throw new Error('Browser blocked the sign-in popup. Please allow popups and try again.');
     }
     if (code === 'auth/popup-closed-by-user') {
-      throw new Error('Google লগইন বাতিল করা হয়েছে।');
+      throw new Error('Google Sign-In was cancelled.');
     }
     throw err;
   }
@@ -175,14 +212,16 @@ function sanitizePhoneField(raw: string | null | undefined, uid: string): string
 }
 
 function sanitizeFullName(raw: string | null | undefined): string {
-  const val = (raw || 'Nexas সদস্য').trim().slice(0, 100);
-  return val.length >= 1 ? val : 'Nexas সদস্য';
+  const val = (raw || 'Nexas Member').trim().slice(0, 100);
+  return val.length >= 1 ? val : 'Nexas Member';
 }
 
 function generateReferralCode(uid: string): string {
   const base = uid.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 8);
   const code = `NXW${base}`.slice(0, 24);
-  return VALID_REFERRAL_REGEX.test(code) && code.length >= 4 ? code : `NXW${Date.now()}`.slice(0, 12);
+  return VALID_REFERRAL_REGEX.test(code) && code.length >= 4
+    ? code
+    : `NXW${Date.now()}`.slice(0, 12);
 }
 
 function sanitizePayoutMethod(method: string | undefined): PayoutMethod {
@@ -192,6 +231,186 @@ function sanitizePayoutMethod(method: string | undefined): PayoutMethod {
   return 'bKash';
 }
 
+function maskContact(contact: string): string {
+  if (contact.includes('@')) {
+    const [local, domain] = contact.split('@');
+    const prefix = local.slice(0, 2);
+    return `${prefix}***@${domain}`;
+  }
+  if (contact.length < 8) return contact;
+  return `${contact.slice(0, 6)}****${contact.slice(-3)}`;
+}
+
+function toIsoString(val: unknown): string {
+  if (val instanceof Timestamp) {
+    return val.toDate().toISOString();
+  }
+  if (val && typeof (val as { toDate?: () => Date }).toDate === 'function') {
+    return (val as { toDate: () => Date }).toDate().toISOString();
+  }
+  if (typeof val === 'string' && val.trim()) {
+    return val;
+  }
+  return new Date().toISOString();
+}
+
+function toNullableIsoString(val: unknown): string | null {
+  if (!val) return null;
+  if (val instanceof Timestamp) {
+    return val.toDate().toISOString();
+  }
+  if (val && typeof (val as { toDate?: () => Date }).toDate === 'function') {
+    return (val as { toDate: () => Date }).toDate().toISOString();
+  }
+  if (typeof val === 'string' && val.trim()) {
+    return val;
+  }
+  return null;
+}
+
+function parseAppConfigDoc(data: Record<string, unknown>): PublicAppConfig {
+  const defaults = createDefaultPublicConfig();
+  return {
+    siteName:
+      typeof data.siteName === 'string' && data.siteName.trim()
+        ? data.siteName.trim().slice(0, 60)
+        : defaults.siteName,
+    logoUrl: typeof data.logoUrl === 'string' ? data.logoUrl.trim().slice(0, 500) : defaults.logoUrl,
+    heroBanners:
+      Array.isArray(data.heroBanners) && data.heroBanners.length > 0
+        ? (data.heroBanners as HeroBanner[])
+        : DEFAULT_HERO_BANNERS.map((b) => ({ ...b })),
+    telegramGroupUrl:
+      typeof data.telegramGroupUrl === 'string' && data.telegramGroupUrl.trim()
+        ? data.telegramGroupUrl
+        : defaults.telegramGroupUrl,
+    supportUrl:
+      typeof data.supportUrl === 'string' && data.supportUrl.trim()
+        ? data.supportUrl
+        : defaults.supportUrl,
+    welcomeNotice:
+      typeof data.welcomeNotice === 'string' ? data.welcomeNotice : defaults.welcomeNotice,
+    registrationBonus:
+      typeof data.registrationBonus === 'number'
+        ? data.registrationBonus
+        : defaults.registrationBonus,
+    paymentNumbers: Array.isArray(data.paymentNumbers)
+      ? data.paymentNumbers
+      : defaults.paymentNumbers,
+    vipPlans:
+      Array.isArray(data.vipPlans) && data.vipPlans.length > 0
+        ? (data.vipPlans as VipPlan[])
+        : VIP_PLANS.map((p) => ({ ...p })),
+  };
+}
+
+function mapDocToUserProfile(uid: string, d: Record<string, unknown>): UserProfile {
+  return {
+    id: uid,
+    phone: typeof d.phone === 'string' ? d.phone : `usr_${uid.slice(0, 10)}`,
+    fullName: typeof d.fullName === 'string' ? d.fullName : 'Nexas Member',
+    referralCode: typeof d.referralCode === 'string' ? d.referralCode : generateReferralCode(uid),
+    referredBy: typeof d.referredBy === 'string' ? d.referredBy : undefined,
+    rechargeBalance: typeof d.rechargeBalance === 'number' ? d.rechargeBalance : 0,
+    withdrawalBalance: typeof d.withdrawalBalance === 'number' ? d.withdrawalBalance : 0,
+    invitedEarnings: typeof d.invitedEarnings === 'number' ? d.invitedEarnings : 0,
+    payoutMethod: sanitizePayoutMethod(typeof d.payoutMethod === 'string' ? d.payoutMethod : undefined),
+    payoutAccount: typeof d.payoutAccount === 'string' ? d.payoutAccount : '',
+    bankHolderName: typeof d.bankHolderName === 'string' ? d.bankHolderName : '',
+    bankName: typeof d.bankName === 'string' ? d.bankName : 'bKash',
+    bankAccountNumber: typeof d.bankAccountNumber === 'string' ? d.bankAccountNumber : '',
+    bankCardVerified: Boolean(d.bankCardVerified),
+    lastSalaryClaimDate:
+      typeof d.lastSalaryClaimDate === 'string' ? d.lastSalaryClaimDate : null,
+    redeemedCodes: Array.isArray(d.redeemedCodes)
+      ? d.redeemedCodes.filter((c): c is string => typeof c === 'string')
+      : [],
+    createdAt: toIsoString(d.createdAt),
+  };
+}
+
+function mapDocToUserProduct(id: string, d: Record<string, unknown>): UserProduct {
+  return {
+    id,
+    planId: String(d.planId || ''),
+    tier: String(d.tier || 'VIP'),
+    modelName: String(d.modelName || ''),
+    price: Number(d.price || 0),
+    dailyIncome: Number(d.dailyIncome || 0),
+    totalIncome: Number(d.totalIncome || 0),
+    validityDays: Number(d.validityDays || 30),
+    daysClaimed: Number(d.daysClaimed || 0),
+    lastClaimedAt: toNullableIsoString(d.lastClaimedAt),
+    purchasedAt: toIsoString(d.purchasedAt),
+    image: String(d.image || ''),
+    status: d.status === 'Completed' ? 'Completed' : 'Active',
+  };
+}
+
+function mapDocToTransaction(id: string, d: Record<string, unknown>): TransactionRecord {
+  return {
+    id,
+    type: (d.type as TransactionRecord['type']) || 'Recharge',
+    amount: Number(d.amount || 0),
+    method: typeof d.method === 'string' ? d.method : undefined,
+    channel: typeof d.channel === 'string' ? d.channel : undefined,
+    accountRef: typeof d.accountRef === 'string' ? d.accountRef : undefined,
+    txId: typeof d.txId === 'string' ? d.txId : undefined,
+    status: (d.status as TransactionRecord['status']) || 'Completed',
+    note: String(d.note || ''),
+    createdAt: toIsoString(d.createdAt),
+  };
+}
+
+// =========================================================================
+// Global App Config Sync (Live for ALL visitors across all browsers/devices)
+// =========================================================================
+export function subscribeToAppConfig(
+  onUpdate: (config: PublicAppConfig) => void
+): Unsubscribe {
+  const path = 'config/app';
+  return onSnapshot(
+    doc(db, 'config', 'app'),
+    (snap) => {
+      if (snap.exists()) {
+        onUpdate(parseAppConfigDoc(snap.data() as Record<string, unknown>));
+      } else {
+        onUpdate(createDefaultPublicConfig());
+      }
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+  );
+}
+
+export async function fetchAppConfigFromFirestore(): Promise<PublicAppConfig> {
+  const path = 'config/app';
+  try {
+    const snap = await getDocFromServer(doc(db, 'config', 'app'));
+    if (snap.exists()) {
+      return parseAppConfigDoc(snap.data() as Record<string, unknown>);
+    }
+    return createDefaultPublicConfig();
+  } catch (error) {
+    try {
+      const cached = await getDoc(doc(db, 'config', 'app'));
+      if (cached.exists()) {
+        return parseAppConfigDoc(cached.data() as Record<string, unknown>);
+      }
+    } catch {
+      // Fall through to structured error handler if permissions failed
+    }
+    if (error instanceof Error && error.message.toLowerCase().includes('permission')) {
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+    return createDefaultPublicConfig();
+  }
+}
+
+// =========================================================================
+// User Profile, Wallet, Products, Transactions & Team (Cloud Sync)
+// =========================================================================
 export async function ensureFirebaseUserProfile(
   user: User,
   referredByCode?: string
@@ -205,6 +424,16 @@ export async function ensureFirebaseUserProfile(
     const snap = await getDoc(userRef);
     if (snap.exists()) {
       return;
+    }
+
+    let regBonus = 150;
+    try {
+      const cfgSnap = await getDoc(doc(db, 'config', 'app'));
+      if (cfgSnap.exists() && typeof cfgSnap.data()?.registrationBonus === 'number') {
+        regBonus = Math.min(Math.max(cfgSnap.data().registrationBonus, 0), 10000);
+      }
+    } catch {
+      // Default to 150
     }
 
     let referredByUid: string | undefined;
@@ -224,12 +453,13 @@ export async function ensureFirebaseUserProfile(
     }
 
     const referralCode = generateReferralCode(uid);
+    const contactPhone = sanitizePhoneField(user.phoneNumber || user.email, uid);
     const profilePayload: Record<string, unknown> = {
       uid,
-      phone: sanitizePhoneField(user.phoneNumber || user.email, uid),
+      phone: contactPhone,
       fullName: sanitizeFullName(user.displayName || user.email?.split('@')[0]),
       referralCode,
-      rechargeBalance: 150,
+      rechargeBalance: regBonus,
       withdrawalBalance: 0,
       invitedEarnings: 0,
       payoutMethod: 'bKash',
@@ -260,6 +490,26 @@ export async function ensureFirebaseUserProfile(
       handleFirestoreError(refErr, OperationType.CREATE, refIndexPath);
     }
 
+    if (referredByUid) {
+      const tmId = sanitizeDocId(`tm_${referredByUid}_${uid}`, 'tm');
+      const tmPath = `team_members/${tmId}`;
+      try {
+        await setDoc(doc(db, 'team_members', tmId), {
+          id: tmId,
+          ownerId: sanitizeDocId(referredByUid, 'usr'),
+          memberUid: uid,
+          maskedPhone: maskContact(contactPhone),
+          level: 1,
+          validVip: false,
+          totalInvested: 0,
+          commissionEarned: 0,
+          joinedAt: serverTimestamp(),
+        });
+      } catch (tmErr) {
+        console.warn('Could not register team referral entry:', tmErr, tmPath);
+      }
+    }
+
     const txId = sanitizeDocId(`tx_reg_${Date.now()}`, 'tx');
     const txPath = `users/${uid}/transactions/${txId}`;
     try {
@@ -267,9 +517,9 @@ export async function ensureFirebaseUserProfile(
         id: txId,
         userId: uid,
         type: 'Registration Bonus',
-        amount: 150,
+        amount: regBonus,
         status: 'Completed',
-        note: 'নতুন অ্যাকাউন্ট নিবন্ধন বোনাস 150 BDT',
+        note: `Registration welcome bonus ${regBonus} BDT`,
         createdAt: serverTimestamp(),
       });
     } catch (txErr) {
@@ -280,42 +530,70 @@ export async function ensureFirebaseUserProfile(
   }
 }
 
-export function subscribeToAppConfig(
-  onUpdate: (config: Partial<PublicAppConfig>) => void
-): Unsubscribe {
-  const path = 'config/app';
-  return onSnapshot(
-    doc(db, 'config', 'app'),
-    (snap) => {
-      if (snap.exists()) {
-        const data = snap.data();
-        onUpdate({
-          telegramGroupUrl:
-            typeof data.telegramGroupUrl === 'string' ? data.telegramGroupUrl : undefined,
-          supportUrl: typeof data.supportUrl === 'string' ? data.supportUrl : undefined,
-          welcomeNotice:
-            typeof data.welcomeNotice === 'string' ? data.welcomeNotice : undefined,
-          registrationBonus:
-            typeof data.registrationBonus === 'number' ? data.registrationBonus : undefined,
-          paymentNumbers: Array.isArray(data.paymentNumbers)
-            ? data.paymentNumbers
-            : undefined,
-          vipPlans:
-            Array.isArray(data.vipPlans) && data.vipPlans.length > 0
-              ? (data.vipPlans as VipPlan[])
-              : undefined,
-        });
-      }
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.GET, path);
-    }
-  );
+export async function fetchUserBundleFromFirestore(uid: string): Promise<UserAccountBundle | null> {
+  if (!isVerifiedFirebaseUser(auth.currentUser)) return null;
+  const safeUid = sanitizeDocId(uid, 'usr');
+  const userPath = `users/${safeUid}`;
+  try {
+    const userSnap = await getDoc(doc(db, 'users', safeUid));
+    if (!userSnap.exists()) return null;
+
+    const user = mapDocToUserProfile(safeUid, userSnap.data() as Record<string, unknown>);
+
+    const [prodSnap, txSnap, teamSnap] = await Promise.all([
+      getDocs(
+        query(
+          collection(db, 'users', safeUid, 'products'),
+          orderBy('purchasedAt', 'desc'),
+          limit(50)
+        )
+      ),
+      getDocs(
+        query(
+          collection(db, 'users', safeUid, 'transactions'),
+          orderBy('createdAt', 'desc'),
+          limit(100)
+        )
+      ),
+      getDocs(
+        query(collection(db, 'team_members'), where('ownerId', '==', safeUid), limit(100))
+      ),
+    ]);
+
+    const products = prodSnap.docs.map((d) =>
+      mapDocToUserProduct(d.id, d.data() as Record<string, unknown>)
+    );
+    const transactions = txSnap.docs.map((d) =>
+      mapDocToTransaction(d.id, d.data() as Record<string, unknown>)
+    );
+    const team: TeamMember[] = teamSnap.docs.map((d) => {
+      const m = d.data();
+      return {
+        id: d.id,
+        phone: String(m.maskedPhone || 'Member'),
+        level: (Number(m.level) === 2 ? 2 : Number(m.level) === 3 ? 3 : 1) as 1 | 2 | 3,
+        joinedAt: toIsoString(m.joinedAt),
+        validVip: Boolean(m.validVip),
+        totalInvested: Number(m.totalInvested || 0),
+        commissionEarned: Number(m.commissionEarned || 0),
+      };
+    });
+
+    return {
+      token: `firebase_${safeUid}`,
+      user,
+      products,
+      transactions,
+      team,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, userPath);
+  }
 }
 
 export function subscribeToUserProfile(
   uid: string,
-  onUpdate: (profile: Partial<UserProfile>) => void
+  onUpdate: (profile: UserProfile) => void
 ): Unsubscribe {
   const safeUid = sanitizeDocId(uid, 'usr');
   const path = `users/${safeUid}`;
@@ -323,30 +601,85 @@ export function subscribeToUserProfile(
     doc(db, 'users', safeUid),
     (snap) => {
       if (!snap.exists()) return;
-      const d = snap.data();
-      onUpdate({
-        id: safeUid,
-        phone: typeof d.phone === 'string' ? d.phone : undefined,
-        fullName: typeof d.fullName === 'string' ? d.fullName : undefined,
-        referralCode: typeof d.referralCode === 'string' ? d.referralCode : undefined,
-        rechargeBalance:
-          typeof d.rechargeBalance === 'number' ? d.rechargeBalance : undefined,
-        withdrawalBalance:
-          typeof d.withdrawalBalance === 'number' ? d.withdrawalBalance : undefined,
-        invitedEarnings:
-          typeof d.invitedEarnings === 'number' ? d.invitedEarnings : undefined,
-        payoutMethod: sanitizePayoutMethod(d.payoutMethod),
-        payoutAccount: typeof d.payoutAccount === 'string' ? d.payoutAccount : undefined,
-        bankHolderName: typeof d.bankHolderName === 'string' ? d.bankHolderName : undefined,
-        bankName: typeof d.bankName === 'string' ? d.bankName : undefined,
-        bankAccountNumber:
-          typeof d.bankAccountNumber === 'string' ? d.bankAccountNumber : undefined,
-        bankCardVerified:
-          typeof d.bankCardVerified === 'boolean' ? d.bankCardVerified : undefined,
-      });
+      onUpdate(mapDocToUserProfile(safeUid, snap.data() as Record<string, unknown>));
     },
     (error) => {
       handleFirestoreError(error, OperationType.GET, path);
+    }
+  );
+}
+
+export function subscribeToUserProducts(
+  uid: string,
+  onUpdate: (products: UserProduct[]) => void
+): Unsubscribe {
+  const safeUid = sanitizeDocId(uid, 'usr');
+  const path = `users/${safeUid}/products`;
+  const q = query(collection(db, 'users', safeUid, 'products'), orderBy('purchasedAt', 'desc'), limit(50));
+  return onSnapshot(
+    q,
+    (snap) => {
+      onUpdate(
+        snap.docs.map((d) => mapDocToUserProduct(d.id, d.data() as Record<string, unknown>))
+      );
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export function subscribeToUserTransactions(
+  uid: string,
+  onUpdate: (transactions: TransactionRecord[]) => void
+): Unsubscribe {
+  const safeUid = sanitizeDocId(uid, 'usr');
+  const path = `users/${safeUid}/transactions`;
+  const q = query(
+    collection(db, 'users', safeUid, 'transactions'),
+    orderBy('createdAt', 'desc'),
+    limit(100)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      onUpdate(
+        snap.docs.map((d) => mapDocToTransaction(d.id, d.data() as Record<string, unknown>))
+      );
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export function subscribeToUserTeam(
+  uid: string,
+  onUpdate: (team: TeamMember[]) => void
+): Unsubscribe {
+  const safeUid = sanitizeDocId(uid, 'usr');
+  const path = 'team_members';
+  const q = query(collection(db, 'team_members'), where('ownerId', '==', safeUid), limit(100));
+  return onSnapshot(
+    q,
+    (snap) => {
+      onUpdate(
+        snap.docs.map((d) => {
+          const m = d.data();
+          return {
+            id: d.id,
+            phone: String(m.maskedPhone || 'Member'),
+            level: (Number(m.level) === 2 ? 2 : Number(m.level) === 3 ? 3 : 1) as 1 | 2 | 3,
+            joinedAt: toIsoString(m.joinedAt),
+            validVip: Boolean(m.validVip),
+            totalInvested: Number(m.totalInvested || 0),
+            commissionEarned: Number(m.commissionEarned || 0),
+          };
+        })
+      );
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
     }
   );
 }
@@ -431,7 +764,7 @@ export async function createDepositInFirestore(
   const amount = Number(payload.amount);
   const cleanTxId = (payload.txId || '').trim().slice(0, 128);
   if (!Number.isFinite(amount) || amount < 300 || amount > 1000000 || cleanTxId.length < 4) {
-    return;
+    throw new Error('Minimum deposit is 300 BDT and TrxID must be at least 4 characters.');
   }
   const safeUid = sanitizeDocId(uid, 'usr');
   const depId = sanitizeDocId(payload.id || `dep_${Date.now()}`, 'dep');
@@ -468,7 +801,7 @@ export async function createDepositInFirestore(
       channel: (payload.channel || payload.method || 'GOPAY-BK').trim().slice(0, 64),
       txId: cleanTxId,
       status: 'Processing',
-      note: `${payload.method} সেন্ড মানি · TrxID ${cleanTxId}`.slice(0, 300),
+      note: `${payload.method} Send Money · TrxID ${cleanTxId} (Pending Admin Review)`.slice(0, 300),
       createdAt: serverTimestamp(),
     });
   } catch (error) {
@@ -480,18 +813,37 @@ export async function createWithdrawalInFirestore(
   uid: string,
   user: UserProfile,
   amount: number,
-  withdrawId?: string
+  withdrawId?: string,
+  deductBalanceInFirestore = false
 ): Promise<void> {
   if (!isVerifiedFirebaseUser(auth.currentUser)) return;
   const numAmount = Number(amount);
   const cleanAccount = (user.bankAccountNumber || user.payoutAccount || '').trim().slice(0, 128);
   if (!Number.isFinite(numAmount) || numAmount < 200 || numAmount > 1000000 || cleanAccount.length < 4) {
-    return;
+    throw new Error('Minimum withdrawal is 200 BDT and a verified bank card is required.');
   }
   const safeUid = sanitizeDocId(uid, 'usr');
   const wdId = sanitizeDocId(withdrawId || `wd_${Date.now()}`, 'wd');
   const wdPath = `withdrawals/${wdId}`;
   const method = sanitizePayoutMethod(user.payoutMethod);
+
+  if (deductBalanceInFirestore) {
+    const userPath = `users/${safeUid}`;
+    try {
+      const userSnap = await getDoc(doc(db, 'users', safeUid));
+      if (!userSnap.exists()) throw new Error('User profile not found.');
+      const curBal = Number(userSnap.data().withdrawalBalance || 0);
+      if (numAmount > curBal) {
+        throw new Error('Insufficient withdrawal balance.');
+      }
+      await updateDoc(doc(db, 'users', safeUid), {
+        withdrawalBalance: Number((curBal - numAmount).toFixed(2)),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, userPath);
+    }
+  }
 
   try {
     await setDoc(doc(db, 'withdrawals', wdId), {
@@ -522,7 +874,7 @@ export async function createWithdrawalInFirestore(
       method,
       accountRef: cleanAccount,
       status: 'Processing',
-      note: `${user.bankName || method} (${cleanAccount}) উত্তোলন অনুরোধ`.slice(0, 300),
+      note: `Withdrawal request to ${user.bankName || method} (${cleanAccount})`.slice(0, 300),
       createdAt: serverTimestamp(),
     });
   } catch (error) {
@@ -530,16 +882,35 @@ export async function createWithdrawalInFirestore(
   }
 }
 
-export async function createUserProductInFirestore(
+export async function buyVipPlanInFirestore(
   uid: string,
   plan: VipPlan,
-  productId?: string
+  productId?: string,
+  deductBalanceInFirestore = true
 ): Promise<void> {
   if (!isVerifiedFirebaseUser(auth.currentUser)) return;
   const safeUid = sanitizeDocId(uid, 'usr');
   const prodId = sanitizeDocId(productId || `prd_${Date.now()}`, 'prd');
-  const prodPath = `users/${safeUid}/products/${prodId}`;
 
+  if (deductBalanceInFirestore) {
+    const userPath = `users/${safeUid}`;
+    try {
+      const userSnap = await getDoc(doc(db, 'users', safeUid));
+      if (!userSnap.exists()) throw new Error('User profile not found.');
+      const curBal = Number(userSnap.data().rechargeBalance || 0);
+      if (curBal < plan.price) {
+        throw new Error(`Insufficient recharge balance. Required: ${plan.price.toLocaleString('en-US')} BDT.`);
+      }
+      await updateDoc(doc(db, 'users', safeUid), {
+        rechargeBalance: Number((curBal - plan.price).toFixed(2)),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, userPath);
+    }
+  }
+
+  const prodPath = `users/${safeUid}/products/${prodId}`;
   try {
     await setDoc(doc(db, 'users', safeUid, 'products', prodId), {
       id: prodId,
@@ -552,19 +923,36 @@ export async function createUserProductInFirestore(
       totalIncome: plan.totalIncome,
       validityDays: plan.validityDays,
       daysClaimed: 0,
-      lastClaimedAt: null,
+      lastClaimedAt: serverTimestamp(),
       purchasedAt: serverTimestamp(),
-      image: plan.image.slice(0, 300),
+      image: plan.image.slice(0, 500),
       status: 'Active',
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, prodPath);
   }
+
+  const txId = sanitizeDocId(`tx_inv_${Date.now()}`, 'tx');
+  const txPath = `users/${safeUid}/transactions/${txId}`;
+  try {
+    await setDoc(doc(db, 'users', safeUid, 'transactions', txId), {
+      id: txId,
+      userId: safeUid,
+      type: 'Investment',
+      amount: plan.price,
+      status: 'Completed',
+      note: `${plan.tier} activated — ${plan.modelName}`.slice(0, 300),
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, txPath);
+  }
 }
 
 export async function claimUserProductInFirestore(
   uid: string,
-  product: UserProduct
+  product: UserProduct,
+  creditBalanceInFirestore = false
 ): Promise<void> {
   if (!isVerifiedFirebaseUser(auth.currentUser)) return;
   const safeUid = sanitizeDocId(uid, 'usr');
@@ -576,6 +964,21 @@ export async function claimUserProductInFirestore(
     const snap = await getDoc(prodRef);
     if (!snap.exists()) return;
     const current = snap.data();
+    if (current.status === 'Completed' || Number(current.daysClaimed || 0) >= Number(current.validityDays || 30)) {
+      throw new Error(`This plan has completed its ${current.validityDays}-day cycle.`);
+    }
+
+    if (creditBalanceInFirestore) {
+      const lastClaimed = toNullableIsoString(current.lastClaimedAt);
+      if (lastClaimed) {
+        const diffMs = Date.now() - new Date(lastClaimed).getTime();
+        if (diffMs < 24 * 3600 * 1000) {
+          const remHours = Math.ceil((24 * 3600 * 1000 - diffMs) / 3600000);
+          throw new Error(`24-hour cycle not complete. Please wait approximately ${remHours} hour(s).`);
+        }
+      }
+    }
+
     const nextDays = Math.min(Number(current.daysClaimed || 0) + 1, Number(current.validityDays || 30));
     const nextStatus = nextDays >= Number(current.validityDays || 30) ? 'Completed' : 'Active';
     await updateDoc(prodRef, {
@@ -583,19 +986,234 @@ export async function claimUserProductInFirestore(
       lastClaimedAt: serverTimestamp(),
       status: nextStatus,
     });
+
+    if (creditBalanceInFirestore) {
+      const userRef = doc(db, 'users', safeUid);
+      const userSnap = await getDoc(userRef);
+      if (userSnap.exists()) {
+        const curBal = Number(userSnap.data().withdrawalBalance || 0);
+        const dailyIncome = Number(current.dailyIncome || product.dailyIncome || 0);
+        await updateDoc(userRef, {
+          withdrawalBalance: Number((curBal + dailyIncome).toFixed(2)),
+          lastDailyClaimAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        const txId = sanitizeDocId(`tx_inc_${Date.now()}`, 'tx');
+        await setDoc(doc(db, 'users', safeUid, 'transactions', txId), {
+          id: txId,
+          userId: safeUid,
+          type: 'Daily Income',
+          amount: dailyIncome,
+          status: 'Completed',
+          note: `${current.tier} Daily Income (Day ${nextDays}/${current.validityDays})`.slice(0, 300),
+          createdAt: serverTimestamp(),
+        });
+      }
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, prodPath);
   }
 }
 
+export async function claimDailySalaryInFirestore(
+  uid: string,
+  validTeamCount: number
+): Promise<void> {
+  if (!isVerifiedFirebaseUser(auth.currentUser)) return;
+  const safeUid = sanitizeDocId(uid, 'usr');
+  const path = `users/${safeUid}`;
+  const today = new Date().toISOString().slice(0, 10);
+  const bonus = validTeamCount >= 10 ? 150 : validTeamCount >= 3 ? 50 : 15;
+  try {
+    const userRef = doc(db, 'users', safeUid);
+    const snap = await getDoc(userRef);
+    if (!snap.exists()) return;
+    if (snap.data().lastSalaryClaimDate === today) {
+      throw new Error('Today’s daily salary has already been claimed.');
+    }
+    const curBal = Number(snap.data().withdrawalBalance || 0);
+    await updateDoc(userRef, {
+      withdrawalBalance: Number((curBal + bonus).toFixed(2)),
+      lastSalaryClaimDate: today,
+      updatedAt: serverTimestamp(),
+    });
+    const txId = sanitizeDocId(`tx_sal_${Date.now()}`, 'tx');
+    await setDoc(doc(db, 'users', safeUid, 'transactions', txId), {
+      id: txId,
+      userId: safeUid,
+      type: 'Daily Salary',
+      amount: bonus,
+      status: 'Completed',
+      note: `Daily salary bonus (${validTeamCount} valid referrals)`.slice(0, 300),
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function redeemGiftCodeInFirestore(uid: string, code: string): Promise<void> {
+  if (!isVerifiedFirebaseUser(auth.currentUser)) return;
+  const normalized = code.trim().toUpperCase();
+  const gift = GIFT_CODE_CATALOG[normalized];
+  if (!gift) {
+    throw new Error('Invalid or expired gift code.');
+  }
+  const safeUid = sanitizeDocId(uid, 'usr');
+  const path = `users/${safeUid}`;
+  try {
+    const userRef = doc(db, 'users', safeUid);
+    const snap = await getDoc(userRef);
+    if (!snap.exists()) return;
+    const redeemed = Array.isArray(snap.data().redeemedCodes)
+      ? (snap.data().redeemedCodes as string[])
+      : [];
+    if (redeemed.includes(normalized)) {
+      throw new Error('You have already redeemed this gift code.');
+    }
+    const curBal = Number(snap.data().rechargeBalance || 0);
+    await updateDoc(userRef, {
+      rechargeBalance: Number((curBal + gift.amount).toFixed(2)),
+      redeemedCodes: [...redeemed, normalized],
+      updatedAt: serverTimestamp(),
+    });
+    const txId = sanitizeDocId(`tx_gft_${Date.now()}`, 'tx');
+    await setDoc(doc(db, 'users', safeUid, 'transactions', txId), {
+      id: txId,
+      userId: safeUid,
+      type: 'Gift Code',
+      amount: gift.amount,
+      status: 'Completed',
+      note: `Gift code ${normalized} redeemed`.slice(0, 300),
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 // =========================================================================
-// Admin Firestore Controls (Active when signed in as Bootstrap Admin)
+// Admin Firestore Controls (Verified Admins Only)
 // =========================================================================
+export async function fetchAdminOverviewFromFirestore(): Promise<AdminOverviewData> {
+  const isAdm = await checkIsAdminUser(auth.currentUser);
+  if (!isAdm) {
+    throw new Error('Admin authorization required.');
+  }
+
+  try {
+    const [usersSnap, depositsSnap, withdrawalsSnap, configSnap] = await Promise.all([
+      getDocs(query(collection(db, 'users'), limit(200))),
+      getDocs(query(collection(db, 'deposits'), orderBy('createdAt', 'desc'), limit(200))),
+      getDocs(query(collection(db, 'withdrawals'), orderBy('createdAt', 'desc'), limit(200))),
+      getDoc(doc(db, 'config', 'app')),
+    ]);
+
+    const config = configSnap.exists()
+      ? parseAppConfigDoc(configSnap.data() as Record<string, unknown>)
+      : createDefaultPublicConfig();
+
+    const users = await Promise.all(
+      usersSnap.docs.map(async (uDoc) => {
+        const profile = mapDocToUserProfile(uDoc.id, uDoc.data() as Record<string, unknown>);
+        let productCount = 0;
+        try {
+          const pSnap = await getDocs(query(collection(db, 'users', uDoc.id, 'products'), limit(50)));
+          productCount = pSnap.size;
+        } catch {
+          productCount = 0;
+        }
+        return { ...profile, productCount };
+      })
+    );
+
+    const deposits: AdminDepositRequest[] = depositsSnap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        userId: String(data.userId || ''),
+        userPhone: String(data.userPhone || ''),
+        userName: String(data.userName || ''),
+        amount: Number(data.amount || 0),
+        bonusAmount: Number(data.bonusAmount || 0),
+        method: String(data.method || 'bKash'),
+        channel: String(data.channel || 'GOPAY-BK'),
+        txId: String(data.txId || ''),
+        status: (data.status as AdminDepositRequest['status']) || 'Pending',
+        createdAt: toIsoString(data.createdAt),
+      };
+    });
+
+    const withdrawals: AdminWithdrawRequest[] = withdrawalsSnap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        userId: String(data.userId || ''),
+        userPhone: String(data.userPhone || ''),
+        userName: String(data.userName || ''),
+        amount: Number(data.amount || 0),
+        method: sanitizePayoutMethod(typeof data.method === 'string' ? data.method : undefined),
+        accountNumber: String(data.accountNumber || ''),
+        bankHolderName: String(data.bankHolderName || ''),
+        bankName: String(data.bankName || ''),
+        status: (data.status as AdminWithdrawRequest['status']) || 'Processing',
+        createdAt: toIsoString(data.createdAt),
+      };
+    });
+
+    const totalActiveInvestors = users.filter((u) => u.productCount > 0).length;
+    const totalConfirmedDeposits = deposits
+      .filter((d) => d.status === 'Confirmed')
+      .reduce((sum, d) => sum + d.amount + d.bonusAmount, 0);
+
+    return {
+      totalUsers: users.length,
+      totalActiveInvestors,
+      totalConfirmedDeposits,
+      pendingDepositCount: deposits.filter((d) => d.status === 'Pending').length,
+      pendingWithdrawCount: withdrawals.filter((w) => w.status === 'Processing').length,
+      users: users.sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      deposits,
+      withdrawals,
+      config,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'admin_overview');
+  }
+}
+
+export function subscribeToAdminLiveUpdates(onChange: () => void): Unsubscribe {
+  const unsubDep = onSnapshot(
+    query(collection(db, 'deposits'), orderBy('createdAt', 'desc'), limit(25)),
+    () => onChange(),
+    (error) => handleFirestoreError(error, OperationType.LIST, 'deposits')
+  );
+  const unsubWd = onSnapshot(
+    query(collection(db, 'withdrawals'), orderBy('createdAt', 'desc'), limit(25)),
+    () => onChange(),
+    (error) => handleFirestoreError(error, OperationType.LIST, 'withdrawals')
+  );
+  const unsubCfg = onSnapshot(
+    doc(db, 'config', 'app'),
+    () => onChange(),
+    (error) => handleFirestoreError(error, OperationType.GET, 'config/app')
+  );
+  return () => {
+    unsubDep();
+    unsubWd();
+    unsubCfg();
+  };
+}
+
 export async function adminSaveAppConfigInFirestore(config: PublicAppConfig): Promise<void> {
-  if (!isBootstrapAdminUser(auth.currentUser)) return;
+  const isAdm = await checkIsAdminUser(auth.currentUser);
+  if (!isAdm) {
+    throw new Error('Admin authorization required to save cloud settings.');
+  }
   const path = 'config/app';
   const safePlans = Array.isArray(config.vipPlans)
-    ? config.vipPlans.slice(0, 20).map((p) => ({
+    ? config.vipPlans.slice(0, 30).map((p) => ({
         id: String(p.id).slice(0, 64),
         tier: String(p.tier).slice(0, 32),
         modelName: String(p.modelName).slice(0, 100),
@@ -603,12 +1221,24 @@ export async function adminSaveAppConfigInFirestore(config: PublicAppConfig): Pr
         dailyIncome: Math.max(1, Number(p.dailyIncome || 0)),
         totalIncome: Math.max(1, Number(p.totalIncome || 0)),
         validityDays: Math.min(365, Math.max(1, Math.round(Number(p.validityDays || 30)))),
-        image: String(p.image || '').slice(0, 300),
+        image: String(p.image || '').slice(0, 500),
         category: p.category || 'Starter',
       }))
     : [];
+  const safeBanners = Array.isArray(config.heroBanners)
+    ? config.heroBanners.slice(0, 10).map((b, idx) => ({
+        id: String(b.id || `banner_${idx + 1}`).slice(0, 64),
+        title: String(b.title || '').slice(0, 160),
+        subtitle: String(b.subtitle || '').slice(0, 200),
+        imageUrl: String(b.imageUrl || '').slice(0, 500),
+      }))
+    : DEFAULT_HERO_BANNERS;
+
   try {
     await setDoc(doc(db, 'config', 'app'), {
+      siteName: (config.siteName || 'NexasWorld').trim().slice(0, 60) || 'NexasWorld',
+      logoUrl: (config.logoUrl || '').trim().slice(0, 500),
+      heroBanners: safeBanners,
       telegramGroupUrl: (config.telegramGroupUrl || '').slice(0, 300),
       supportUrl: (config.supportUrl || '').slice(0, 300),
       welcomeNotice: (config.welcomeNotice || '').slice(0, 500),
@@ -626,7 +1256,10 @@ export async function adminUpdateDepositStatusInFirestore(
   depositId: string,
   status: 'Confirmed' | 'Rejected'
 ): Promise<void> {
-  if (!isBootstrapAdminUser(auth.currentUser)) return;
+  const isAdm = await checkIsAdminUser(auth.currentUser);
+  if (!isAdm) {
+    throw new Error('Admin authorization required.');
+  }
   const safeId = sanitizeDocId(depositId, 'dep');
   const path = `deposits/${safeId}`;
   try {
@@ -641,17 +1274,31 @@ export async function adminUpdateDepositStatusInFirestore(
       updatedAt: serverTimestamp(),
     });
 
-    if (status === 'Confirmed' && typeof depData.userId === 'string') {
+    if (typeof depData.userId === 'string') {
       const targetUserId = sanitizeDocId(depData.userId, 'usr');
-      const userRef = doc(db, 'users', targetUserId);
-      const userSnap = await getDoc(userRef);
-      if (userSnap.exists()) {
-        const cur = Number(userSnap.data().rechargeBalance || 0);
-        const addAmt = Number(depData.amount || 0) + Number(depData.bonusAmount || 0);
-        await updateDoc(userRef, {
-          rechargeBalance: Number((cur + addAmt).toFixed(2)),
-          updatedAt: serverTimestamp(),
-        });
+      if (status === 'Confirmed') {
+        const userRef = doc(db, 'users', targetUserId);
+        const userSnap = await getDoc(userRef);
+        if (userSnap.exists()) {
+          const cur = Number(userSnap.data().rechargeBalance || 0);
+          const addAmt = Number(depData.amount || 0) + Number(depData.bonusAmount || 0);
+          await updateDoc(userRef, {
+            rechargeBalance: Number((cur + addAmt).toFixed(2)),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+      try {
+        const txRef = doc(db, 'users', targetUserId, 'transactions', safeId);
+        const txSnap = await getDoc(txRef);
+        if (txSnap.exists()) {
+          await updateDoc(txRef, {
+            status: status === 'Confirmed' ? 'Completed' : 'Rejected',
+            note: `${status} ${depData.method} (${depData.channel}) · TrxID ${depData.txId}`.slice(0, 300),
+          });
+        }
+      } catch {
+        // Non-fatal if legacy transaction doc is absent
       }
     }
   } catch (error) {
@@ -663,7 +1310,10 @@ export async function adminUpdateWithdrawStatusInFirestore(
   withdrawId: string,
   status: 'Approved' | 'Rejected'
 ): Promise<void> {
-  if (!isBootstrapAdminUser(auth.currentUser)) return;
+  const isAdm = await checkIsAdminUser(auth.currentUser);
+  if (!isAdm) {
+    throw new Error('Admin authorization required.');
+  }
   const safeId = sanitizeDocId(withdrawId, 'wd');
   const path = `withdrawals/${safeId}`;
   try {
@@ -678,16 +1328,33 @@ export async function adminUpdateWithdrawStatusInFirestore(
       updatedAt: serverTimestamp(),
     });
 
-    if (status === 'Rejected' && typeof wdData.userId === 'string') {
+    if (typeof wdData.userId === 'string') {
       const targetUserId = sanitizeDocId(wdData.userId, 'usr');
-      const userRef = doc(db, 'users', targetUserId);
-      const userSnap = await getDoc(userRef);
-      if (userSnap.exists()) {
-        const cur = Number(userSnap.data().withdrawalBalance || 0);
-        await updateDoc(userRef, {
-          withdrawalBalance: Number((cur + Number(wdData.amount || 0)).toFixed(2)),
-          updatedAt: serverTimestamp(),
-        });
+      if (status === 'Rejected') {
+        const userRef = doc(db, 'users', targetUserId);
+        const userSnap = await getDoc(userRef);
+        if (userSnap.exists()) {
+          const cur = Number(userSnap.data().withdrawalBalance || 0);
+          await updateDoc(userRef, {
+            withdrawalBalance: Number((cur + Number(wdData.amount || 0)).toFixed(2)),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+      try {
+        const txRef = doc(db, 'users', targetUserId, 'transactions', safeId);
+        const txSnap = await getDoc(txRef);
+        if (txSnap.exists()) {
+          await updateDoc(txRef, {
+            status: status === 'Approved' ? 'Completed' : 'Rejected',
+            note:
+              status === 'Approved'
+                ? `Approved withdrawal to ${wdData.bankName} (${wdData.accountNumber})`.slice(0, 300)
+                : `Withdrawal rejected and refunded (${wdData.method})`.slice(0, 300),
+          });
+        }
+      } catch {
+        // Non-fatal
       }
     }
   } catch (error) {
@@ -699,9 +1366,13 @@ export async function adminAdjustBalanceInFirestore(
   userId: string,
   walletType: 'recharge' | 'withdrawal',
   action: 'add' | 'deduct',
-  amount: number
+  amount: number,
+  reason?: string
 ): Promise<void> {
-  if (!isBootstrapAdminUser(auth.currentUser)) return;
+  const isAdm = await checkIsAdminUser(auth.currentUser);
+  if (!isAdm) {
+    throw new Error('Admin authorization required.');
+  }
   const safeUid = sanitizeDocId(userId, 'usr');
   const path = `users/${safeUid}`;
   try {
@@ -720,8 +1391,68 @@ export async function adminAdjustBalanceInFirestore(
       [field]: next,
       updatedAt: serverTimestamp(),
     });
+
+    const txId = sanitizeDocId(`tx_adm_${Date.now()}`, 'tx');
+    await setDoc(doc(db, 'users', safeUid, 'transactions', txId), {
+      id: txId,
+      userId: safeUid,
+      type: action === 'deduct' ? 'Withdraw' : 'Recharge',
+      amount: delta,
+      status: 'Completed',
+      note: (
+        reason?.trim() ||
+        `Admin ${action === 'deduct' ? 'deducted' : 'added'} ${walletType} balance`
+      ).slice(0, 300),
+      createdAt: serverTimestamp(),
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function fetchAdminRolesFromFirestore(): Promise<
+  { uid: string; email: string; createdAt: string }[]
+> {
+  if (!isBootstrapAdminUser(auth.currentUser)) return [];
+  const path = 'admins';
+  try {
+    const snap = await getDocs(query(collection(db, 'admins'), limit(50)));
+    return snap.docs.map((d) => ({
+      uid: d.id,
+      email: String(d.data().email || ''),
+      createdAt: toIsoString(d.data().createdAt),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function addAdminRoleInFirestore(uid: string, email: string): Promise<void> {
+  if (!isBootstrapAdminUser(auth.currentUser)) {
+    throw new Error('Only the primary owner admin can grant admin permissions.');
+  }
+  const safeUid = sanitizeDocId(uid, 'adm');
+  const path = `admins/${safeUid}`;
+  try {
+    await setDoc(doc(db, 'admins', safeUid), {
+      email: email.trim().slice(0, 128),
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function removeAdminRoleInFirestore(uid: string): Promise<void> {
+  if (!isBootstrapAdminUser(auth.currentUser)) {
+    throw new Error('Only the primary owner admin can revoke admin permissions.');
+  }
+  const safeUid = sanitizeDocId(uid, 'adm');
+  const path = `admins/${safeUid}`;
+  try {
+    await deleteDoc(doc(db, 'admins', safeUid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
@@ -735,7 +1466,8 @@ export async function fetchUserDepositsFromFirestore(
     const q = query(
       collection(db, path),
       where('userId', '==', safeUid),
-      orderBy('createdAt', 'desc')
+      orderBy('createdAt', 'desc'),
+      limit(50)
     );
     const snap = await getDocs(q);
     return snap.docs.map((d) => {
@@ -751,7 +1483,7 @@ export async function fetchUserDepositsFromFirestore(
         channel: String(data.channel || 'GOPAY-BK'),
         txId: String(data.txId || ''),
         status: (data.status as AdminDepositRequest['status']) || 'Pending',
-        createdAt: new Date().toISOString(),
+        createdAt: toIsoString(data.createdAt),
       };
     });
   } catch (error) {
@@ -769,7 +1501,8 @@ export async function fetchUserWithdrawalsFromFirestore(
     const q = query(
       collection(db, path),
       where('userId', '==', safeUid),
-      orderBy('createdAt', 'desc')
+      orderBy('createdAt', 'desc'),
+      limit(50)
     );
     const snap = await getDocs(q);
     return snap.docs.map((d) => {
@@ -780,12 +1513,12 @@ export async function fetchUserWithdrawalsFromFirestore(
         userPhone: String(data.userPhone || ''),
         userName: String(data.userName || ''),
         amount: Number(data.amount || 0),
-        method: sanitizePayoutMethod(data.method),
+        method: sanitizePayoutMethod(typeof data.method === 'string' ? data.method : undefined),
         accountNumber: String(data.accountNumber || ''),
         bankHolderName: String(data.bankHolderName || ''),
         bankName: String(data.bankName || ''),
         status: (data.status as AdminWithdrawRequest['status']) || 'Processing',
-        createdAt: new Date().toISOString(),
+        createdAt: toIsoString(data.createdAt),
       };
     });
   } catch (error) {

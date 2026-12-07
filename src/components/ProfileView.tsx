@@ -37,12 +37,12 @@ export function ProfileView({
   const validUsers = team.filter((m) => m.validVip).length;
 
   const menuRows: { key: SubPage; label: string; icon: typeof Star; iconColor: string }[] = [
-    { key: 'salary', label: 'দৈনিক বেতন প্ল্যান', icon: Star, iconColor: 'text-amber-400' },
-    { key: 'gift', label: 'গিফট কোড', icon: Gift, iconColor: 'text-rose-500' },
-    { key: 'bank-card', label: 'ব্যাংক কার্ড সেটআপ', icon: CreditCard, iconColor: 'text-emerald-400' },
-    { key: 'account', label: 'অ্যাকাউন্ট তথ্য', icon: BarChart3, iconColor: 'text-slate-300' },
-    { key: 'records', label: 'লেনদেনের রেকর্ড', icon: FileText, iconColor: 'text-sky-400' },
-    { key: 'support', label: 'কাস্টমার সার্ভিস', icon: Headphones, iconColor: 'text-cyan-400' },
+    { key: 'salary', label: 'Daily Salary Plan', icon: Star, iconColor: 'text-amber-400' },
+    { key: 'gift', label: 'Gift Code', icon: Gift, iconColor: 'text-rose-500' },
+    { key: 'bank-card', label: 'Bank Card Setup', icon: CreditCard, iconColor: 'text-emerald-400' },
+    { key: 'account', label: 'Account Details', icon: BarChart3, iconColor: 'text-slate-300' },
+    { key: 'records', label: 'Transaction History', icon: FileText, iconColor: 'text-sky-400' },
+    { key: 'support', label: 'Customer Service', icon: Headphones, iconColor: 'text-cyan-400' },
   ];
 
   return (
@@ -53,13 +53,13 @@ export function ProfileView({
           <p className="font-mono text-xl sm:text-2xl font-bold text-white tracking-tight">
             {user.phone}
           </p>
-          <p className="text-xs text-slate-400">মোবাইল নম্বর</p>
+          <p className="text-xs text-slate-400">Account ID / Mobile</p>
         </div>
 
         <button
           type="button"
           onClick={onOpenProducts}
-          aria-label="আমার পণ্য"
+          aria-label="My Products"
           className="w-11 h-11 rounded-full bg-[#111A2E] border border-slate-700 text-white flex items-center justify-center hover:bg-slate-800 transition-colors shrink-0"
         >
           <Car className="w-5 h-5" />
@@ -72,13 +72,13 @@ export function ProfileView({
           <p className="font-mono text-lg sm:text-xl font-bold text-slate-950 tabular-nums">
             BDT {user.rechargeBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
           </p>
-          <p className="text-xs text-slate-500 mt-0.5">রিচার্জ ব্যালেন্স</p>
+          <p className="text-xs text-slate-500 mt-0.5">Recharge Balance</p>
         </div>
         <div className="p-4 sm:p-5 text-center">
           <p className="font-mono text-lg sm:text-xl font-bold text-slate-950 tabular-nums">
             BDT {user.withdrawalBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
           </p>
-          <p className="text-xs text-slate-500 mt-0.5">উত্তোলন ব্যালেন্স</p>
+          <p className="text-xs text-slate-500 mt-0.5">Withdrawal Balance</p>
         </div>
       </section>
 
@@ -89,29 +89,29 @@ export function ProfileView({
           onClick={() => onOpenSubPage('recharge')}
           className="min-h-[44px] py-2.5 px-4 rounded-full bg-[#111A2E] border border-slate-700 text-white font-semibold text-sm hover:bg-slate-800 active:scale-[0.98] transition-all"
         >
-          রিচার্জ
+          Recharge
         </button>
         <button
           type="button"
           onClick={() => onOpenSubPage('withdraw')}
           className="min-h-[44px] py-2.5 px-4 rounded-full bg-[#111A2E] border border-slate-700 text-white font-semibold text-sm hover:bg-slate-800 active:scale-[0.98] transition-all"
         >
-          উত্তোলন
+          Withdraw
         </button>
       </div>
 
       {/* Commission Rate Table Card */}
       <section className="rounded-2xl bg-[#101A30] border border-slate-800 overflow-hidden">
         <div className="grid grid-cols-3 px-4 py-3 border-b border-slate-800 text-xs font-medium text-slate-400">
-          <span>কমিশন রেট</span>
-          <span className="text-center">বৈধ ইউজার</span>
-          <span className="text-right">আয়</span>
+          <span>Commission Rate</span>
+          <span className="text-center">Valid Users</span>
+          <span className="text-right">Earnings</span>
         </div>
         <div className="divide-y divide-slate-800/70">
           {levelStats.map((row) => (
             <div key={row.level} className="grid grid-cols-3 items-center px-4 py-3 text-xs sm:text-sm">
               <span className="text-slate-200 font-medium">
-                লেভেল {row.level} টিম ({row.rate})
+                Level {row.level} Team ({row.rate})
               </span>
               <span className="text-center font-mono text-slate-200 tabular-nums">
                 {row.validCount}
@@ -128,13 +128,13 @@ export function ProfileView({
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-2xl bg-[#101A30] border border-slate-800 p-4 text-center">
           <p className="font-mono text-xl font-bold text-white tabular-nums">{validUsers}</p>
-          <p className="text-xs text-slate-400 mt-0.5">বৈধ ইউজার</p>
+          <p className="text-xs text-slate-400 mt-0.5">Valid Users</p>
         </div>
         <div className="rounded-2xl bg-[#101A30] border border-slate-800 p-4 text-center">
           <p className="font-mono text-xl font-bold text-white tabular-nums">
             BDT {user.invitedEarnings.toLocaleString('en-US', { minimumFractionDigits: 2 })}
           </p>
-          <p className="text-xs text-slate-400 mt-0.5">রেফারেল আয়</p>
+          <p className="text-xs text-slate-400 mt-0.5">Referral Earnings</p>
         </div>
       </div>
 
@@ -165,7 +165,7 @@ export function ProfileView({
         >
           <div className="flex items-center gap-3">
             <LogOut className="w-4 h-4 text-slate-400 shrink-0" />
-            <span className="text-sm font-medium text-slate-300">সাইন আউট / অ্যাকাউন্ট পরিবর্তন</span>
+            <span className="text-sm font-medium text-slate-300">Sign Out / Switch Account</span>
           </div>
           <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
         </button>
