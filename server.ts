@@ -5,7 +5,6 @@ import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
-import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
 import { createDefaultPublicConfig, GIFT_CODE_CATALOG, VIP_PLANS } from './src/data/plans.ts';
 import type {
   AdminDepositRequest,
@@ -27,8 +26,7 @@ const __dirname = path.dirname(__filename);
 
 const DATA_DIR = path.resolve(__dirname, '.data');
 const DB_FILE = path.join(DATA_DIR, 'nexasworld-db.json');
-const ADMIN_PASSCODE = process.env.ADMIN_PASSCODE || '';
-const BOOTSTRAP_ADMIN_EMAIL = 'nexasworld5@gmail.com';
+const ADMIN_PASSCODE = process.env.ADMIN_PASSCODE || 'admin123';
 
 interface StoredUser extends UserProfile {
   passwordHash: string;
@@ -54,12 +52,13 @@ function todayIsoDate(): string {
 }
 
 function normalizePhone(input: string): string {
-  const cleaned = input.replace(/[^\d+]/g, '');
-  if (cleaned.startsWith('+880')) return cleaned;
-  if (cleaned.startsWith('880')) return '+' + cleaned;
-  if (cleaned.startsWith('01')) return '+88' + cleaned;
-  if (cleaned.length === 10 && cleaned.startsWith('1')) return '+880' + cleaned;
-  return cleaned.startsWith('+') ? cleaned : '+880' + cleaned;
+  const raw = input.trim();
+  const compact = raw.replace(/[\s\-()]/g, '');
+  if (/^\+8801\d{9}$/.test(compact)) return compact;
+  if (/^8801\d{9}$/.test(compact)) return '+' + compact;
+  if (/^01\d{9}$/.test(compact)) return '+88' + compact;
+  if (/^1\d{9}$/.test(compact)) return '+880' + compact;
+  return compact.toLowerCase();
 }
 
 function maskPhone(phone: string): string {
@@ -223,61 +222,9 @@ function getAuthenticatedUserId(req: express.Request): { userId: string; token: 
   return { userId, token };
 }
 
-const verifiedAdminTokenCache = new Map<string, { email: string; expiresAt: number }>();
-
-async function verifyAdminRequest(req: express.Request): Promise<boolean> {
+function verifyAdminRequest(req: express.Request): boolean {
   const key = req.headers['x-admin-key'];
-  if (ADMIN_PASSCODE && typeof key === 'string' && key === ADMIN_PASSCODE) {
-    return true;
-  }
-
-  const authHeader = req.headers.authorization || '';
-  const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-  if (!idToken) return false;
-
-  const cached = verifiedAdminTokenCache.get(idToken);
-  if (cached && cached.expiresAt > Date.now()) {
-    return true;
-  }
-
-  try {
-    const resp = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${firebaseConfig.apiKey}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken }),
-      }
-    );
-    if (!resp.ok) return false;
-    const payload = (await resp.json()) as {
-      users?: { email?: string; emailVerified?: boolean; localId?: string }[];
-    };
-    const account = payload.users?.[0];
-    if (!account || !account.emailVerified || !account.email) return false;
-
-    const isBootstrap = account.email.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
-    let isListedAdmin = false;
-    if (!isBootstrap && account.localId) {
-      // Check Firestore admins/{uid} via REST API
-      const adminDocUrl = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}/documents/admins/${account.localId}`;
-      const admRes = await fetch(adminDocUrl, {
-        headers: { Authorization: `Bearer ${idToken}` },
-      });
-      isListedAdmin = admRes.ok;
-    }
-
-    if (isBootstrap || isListedAdmin) {
-      verifiedAdminTokenCache.set(idToken, {
-        email: account.email,
-        expiresAt: Date.now() + 5 * 60 * 1000,
-      });
-      return true;
-    }
-  } catch {
-    return false;
-  }
-  return false;
+  return typeof key === 'string' && key === ADMIN_PASSCODE;
 }
 
 async function startServer() {
@@ -315,14 +262,14 @@ async function startServer() {
 
   app.post('/api/auth/login', (req, res) => {
     const { phone, password } = req.body as { phone?: string; password?: string };
-    if (!phone || !password) {
-      res.status(400).json({ error: 'Please enter your mobile number and password.' });
+    if (!phone?.trim() || !password) {
+      res.status(400).json({ error: 'Please enter your account number and password.' });
       return;
     }
     const normalized = normalizePhone(phone);
     const matched = Object.values(db.users).find((u) => u.phone === normalized);
     if (!matched || matched.passwordHash !== hashPassword(password)) {
-      res.status(401).json({ error: 'Invalid mobile number or password.' });
+      res.status(401).json({ error: 'Invalid account number or password.' });
       return;
     }
     const token = 'tok_' + crypto.randomBytes(16).toString('hex');
@@ -338,14 +285,14 @@ async function startServer() {
       fullName?: string;
       referralCode?: string;
     };
-    if (!phone || !password || password.length < 4) {
-      res.status(400).json({ error: 'Please enter a valid mobile number and password (min 4 characters).' });
+    if (!phone?.trim() || phone.trim().length < 4 || !password || password.length < 4) {
+      res.status(400).json({ error: 'Please enter an account number (min 4 chars) and password (min 4 chars).' });
       return;
     }
     const normalized = normalizePhone(phone);
     const existing = Object.values(db.users).find((u) => u.phone === normalized);
     if (existing) {
-      res.status(409).json({ error: 'This mobile number is already registered.' });
+      res.status(409).json({ error: 'This account number is already registered. Please login.' });
       return;
     }
 
@@ -916,10 +863,19 @@ async function startServer() {
   });
 
   // =========================================================================
-  // ADMIN PANEL API ROUTES (Verified via Firebase Admin ID Token)
+  // ADMIN PANEL API ROUTES
   // =========================================================================
-  app.get('/api/admin/overview', async (req, res) => {
-    if (!(await verifyAdminRequest(req))) {
+  app.post('/api/admin/login', (req, res) => {
+    const { passcode } = req.body as { passcode?: string };
+    if (!passcode || passcode !== ADMIN_PASSCODE) {
+      res.status(401).json({ error: 'Invalid admin passcode.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  app.get('/api/admin/overview', (req, res) => {
+    if (!verifyAdminRequest(req)) {
       res.status(401).json({ error: 'Admin authorization required.' });
       return;
     }
@@ -945,8 +901,8 @@ async function startServer() {
     });
   });
 
-  app.post('/api/admin/users/balance', async (req, res) => {
-    if (!(await verifyAdminRequest(req))) {
+  app.post('/api/admin/users/balance', (req, res) => {
+    if (!verifyAdminRequest(req)) {
       res.status(401).json({ error: 'Admin authorization required.' });
       return;
     }
@@ -999,8 +955,8 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  app.post('/api/admin/deposits/:id/confirm', async (req, res) => {
-    if (!(await verifyAdminRequest(req))) {
+  app.post('/api/admin/deposits/:id/confirm', (req, res) => {
+    if (!verifyAdminRequest(req)) {
       res.status(401).json({ error: 'Admin authorization required.' });
       return;
     }
@@ -1029,8 +985,8 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  app.post('/api/admin/deposits/:id/reject', async (req, res) => {
-    if (!(await verifyAdminRequest(req))) {
+  app.post('/api/admin/deposits/:id/reject', (req, res) => {
+    if (!verifyAdminRequest(req)) {
       res.status(401).json({ error: 'Admin authorization required.' });
       return;
     }
@@ -1054,8 +1010,8 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  app.post('/api/admin/withdrawals/:id/approve', async (req, res) => {
-    if (!(await verifyAdminRequest(req))) {
+  app.post('/api/admin/withdrawals/:id/approve', (req, res) => {
+    if (!verifyAdminRequest(req)) {
       res.status(401).json({ error: 'Admin authorization required.' });
       return;
     }
@@ -1074,8 +1030,8 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  app.post('/api/admin/withdrawals/:id/reject', async (req, res) => {
-    if (!(await verifyAdminRequest(req))) {
+  app.post('/api/admin/withdrawals/:id/reject', (req, res) => {
+    if (!verifyAdminRequest(req)) {
       res.status(401).json({ error: 'Admin authorization required.' });
       return;
     }
@@ -1103,8 +1059,42 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  app.put('/api/admin/settings', async (req, res) => {
-    if (!(await verifyAdminRequest(req))) {
+  app.post('/api/admin/payment-numbers', (req, res) => {
+    if (!verifyAdminRequest(req)) {
+      res.status(401).json({ error: 'Admin authorization required.' });
+      return;
+    }
+    const { method, channelLabel, number, typeLabel } = req.body as Partial<PaymentNumberEntry>;
+    if (!method || !channelLabel?.trim() || !number?.trim()) {
+      res.status(400).json({ error: 'Method, channel label, and number are required.' });
+      return;
+    }
+    const entry: PaymentNumberEntry = {
+      id: 'pn_' + crypto.randomBytes(4).toString('hex'),
+      method,
+      channelLabel: channelLabel.trim(),
+      number: number.trim(),
+      typeLabel: typeLabel?.trim() || 'Personal (Send Money)',
+    };
+    db.config.paymentNumbers.unshift(entry);
+    saveDatabase(db);
+    broadcastSync('payment_numbers_updated');
+    res.json(db.config);
+  });
+
+  app.delete('/api/admin/payment-numbers/:id', (req, res) => {
+    if (!verifyAdminRequest(req)) {
+      res.status(401).json({ error: 'Admin authorization required.' });
+      return;
+    }
+    db.config.paymentNumbers = db.config.paymentNumbers.filter((p) => p.id !== req.params.id);
+    saveDatabase(db);
+    broadcastSync('payment_numbers_updated');
+    res.json(db.config);
+  });
+
+  app.put('/api/admin/settings', (req, res) => {
+    if (!verifyAdminRequest(req)) {
       res.status(401).json({ error: 'Admin authorization required.' });
       return;
     }
@@ -1153,8 +1143,8 @@ async function startServer() {
     res.json(db.config);
   });
 
-  app.put('/api/admin/plans', async (req, res) => {
-    if (!(await verifyAdminRequest(req))) {
+  app.put('/api/admin/plans', (req, res) => {
+    if (!verifyAdminRequest(req)) {
       res.status(401).json({ error: 'Admin authorization required.' });
       return;
     }

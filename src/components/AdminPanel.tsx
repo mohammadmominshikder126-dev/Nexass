@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import type { User as FirebaseUser } from 'firebase/auth';
 import {
   ArrowLeft,
   Check,
@@ -10,50 +9,35 @@ import {
   Plus,
   RefreshCw,
   Search,
-  ShieldAlert,
   ShieldCheck,
   Trash2,
   Users,
   X,
 } from 'lucide-react';
 import {
+  adminAddPaymentNumber,
+  adminAdjustBalance,
+  adminApproveWithdraw,
+  adminConfirmDeposit,
+  adminDeletePaymentNumber,
+  adminLogin,
+  adminRejectDeposit,
+  adminRejectWithdraw,
+  adminSavePlans,
+  adminSaveSettings,
+  clearStoredAdminKey,
+  fetchAdminOverview,
+  getStoredAdminKey,
   isExpressBackendActive,
-  syncExpressAdminAdjustBalance,
-  syncExpressAdminApproveWithdraw,
-  syncExpressAdminConfirmDeposit,
-  syncExpressAdminOverview,
-  syncExpressAdminPaymentNumbers,
-  syncExpressAdminPlans,
-  syncExpressAdminRejectDeposit,
-  syncExpressAdminRejectWithdraw,
-  syncExpressAdminSettings,
 } from '../api';
 import {
-  createDefaultPublicConfig,
   DEFAULT_HERO_BANNERS,
   VIP_PLANS,
 } from '../data/plans';
-import {
-  addAdminRoleInFirestore,
-  adminAdjustBalanceInFirestore,
-  adminSaveAppConfigInFirestore,
-  adminUpdateDepositStatusInFirestore,
-  adminUpdateWithdrawStatusInFirestore,
-  BOOTSTRAP_ADMIN_EMAIL,
-  checkIsAdminUser,
-  fetchAdminOverviewFromFirestore,
-  fetchAdminRolesFromFirestore,
-  isBootstrapAdminUser,
-  removeAdminRoleInFirestore,
-  signInWithGoogle,
-  signOutFirebase,
-  subscribeAuthState,
-  subscribeToAdminLiveUpdates,
-} from '../firebase';
+import { subscribeDemoSync } from '../demoFallback';
 import type {
   AdminOverviewData,
   HeroBanner,
-  PaymentNumberEntry,
   PublicAppConfig,
   VipPlan,
 } from '../types';
@@ -75,63 +59,10 @@ type AdminTab =
   | 'payments'
   | 'settings';
 
-function mergeOverviewData(
-  cloud: AdminOverviewData,
-  express: AdminOverviewData | null
-): AdminOverviewData {
-  if (!express) return cloud;
-
-  const userMap = new Map(cloud.users.map((u) => [u.id, u]));
-  for (const eu of express.users) {
-    if (!userMap.has(eu.id)) {
-      userMap.set(eu.id, eu);
-    }
-  }
-
-  const depMap = new Map(cloud.deposits.map((d) => [d.id, d]));
-  for (const ed of express.deposits) {
-    if (!depMap.has(ed.id)) {
-      depMap.set(ed.id, ed);
-    }
-  }
-
-  const wdMap = new Map(cloud.withdrawals.map((w) => [w.id, w]));
-  for (const ew of express.withdrawals) {
-    if (!wdMap.has(ew.id)) {
-      wdMap.set(ew.id, ew);
-    }
-  }
-
-  const mergedUsers = Array.from(userMap.values()).sort((a, b) =>
-    b.createdAt.localeCompare(a.createdAt)
-  );
-  const mergedDeposits = Array.from(depMap.values()).sort((a, b) =>
-    b.createdAt.localeCompare(a.createdAt)
-  );
-  const mergedWithdrawals = Array.from(wdMap.values()).sort((a, b) =>
-    b.createdAt.localeCompare(a.createdAt)
-  );
-
-  return {
-    totalUsers: mergedUsers.length,
-    totalActiveInvestors: mergedUsers.filter((u) => u.productCount > 0).length,
-    totalConfirmedDeposits: mergedDeposits
-      .filter((d) => d.status === 'Confirmed')
-      .reduce((sum, d) => sum + d.amount + d.bonusAmount, 0),
-    pendingDepositCount: mergedDeposits.filter((d) => d.status === 'Pending').length,
-    pendingWithdrawCount: mergedWithdrawals.filter((w) => w.status === 'Processing').length,
-    users: mergedUsers,
-    deposits: mergedDeposits,
-    withdrawals: mergedWithdrawals,
-    config: cloud.config,
-  };
-}
-
 export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
-  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [checkingRole, setCheckingRole] = useState(true);
+  const [isUnlocked, setIsUnlocked] = useState(false);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [passcode, setPasscode] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
 
@@ -188,43 +119,10 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
   const [newPlanCategory, setNewPlanCategory] = useState<VipPlan['category']>('Starter');
   const [newPlanImage, setNewPlanImage] = useState(PRESET_CAR_IMAGES[0].url);
 
-  // Admin Team Roles (Bootstrap Admin only)
-  const [adminRoles, setAdminRoles] = useState<
-    { uid: string; email: string; createdAt: string }[]
-  >([]);
-  const [newAdminUid, setNewAdminUid] = useState('');
-  const [newAdminEmail, setNewAdminEmail] = useState('');
-  const [savingRole, setSavingRole] = useState(false);
-
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast((c) => (c === msg ? null : c)), 3500);
   };
-
-  // Monitor Firebase Auth + verify Admin RBAC
-  useEffect(() => {
-    const unsub = subscribeAuthState((user) => {
-      setFirebaseUser(user);
-      setAuthReady(true);
-      if (!user) {
-        setIsAdmin(false);
-        setCheckingRole(false);
-        return;
-      }
-      setCheckingRole(true);
-      void checkIsAdminUser(user)
-        .then((allowed) => {
-          setIsAdmin(allowed);
-        })
-        .catch(() => {
-          setIsAdmin(false);
-        })
-        .finally(() => {
-          setCheckingRole(false);
-        });
-    });
-    return () => unsub();
-  }, []);
 
   const syncFormStateFromConfig = useCallback((cfg: PublicAppConfig) => {
     setSiteName(cfg.siteName || 'NexasWorld');
@@ -246,34 +144,44 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
   const loadOverview = useCallback(async () => {
     setLoading(true);
     try {
-      const [cloudOverview, expressOverview] = await Promise.all([
-        fetchAdminOverviewFromFirestore(),
-        syncExpressAdminOverview(),
-      ]);
-      const merged = mergeOverviewData(cloudOverview, expressOverview);
-      setData(merged);
-      syncFormStateFromConfig(merged.config);
-
-      if (isBootstrapAdminUser(firebaseUser)) {
-        try {
-          const roles = await fetchAdminRolesFromFirestore();
-          setAdminRoles(roles);
-        } catch {
-          // Ignore non-fatal role read errors
-        }
-      }
+      const overview = await fetchAdminOverview();
+      setData(overview);
+      syncFormStateFromConfig(overview.config);
+      return true;
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to load cloud admin data.');
+      showToast(err instanceof Error ? err.message : 'Failed to load admin overview.');
+      return false;
     } finally {
       setLoading(false);
     }
-  }, [firebaseUser, syncFormStateFromConfig]);
+  }, [syncFormStateFromConfig]);
+
+  // Restore saved admin session if present
+  useEffect(() => {
+    const savedKey = getStoredAdminKey();
+    if (!savedKey) {
+      setCheckingAuth(false);
+      return;
+    }
+    void fetchAdminOverview()
+      .then((overview) => {
+        setData(overview);
+        syncFormStateFromConfig(overview.config);
+        setIsUnlocked(true);
+      })
+      .catch(() => {
+        clearStoredAdminKey();
+        setIsUnlocked(false);
+      })
+      .finally(() => {
+        setCheckingAuth(false);
+      });
+  }, [syncFormStateFromConfig]);
 
   useEffect(() => {
-    if (!isAdmin) return;
-    void loadOverview();
+    if (!isUnlocked) return;
 
-    const unsubCloud = subscribeToAdminLiveUpdates(() => {
+    const unsubDemo = subscribeDemoSync(() => {
       void loadOverview();
     });
 
@@ -289,43 +197,32 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
 
     return () => {
       cancelled = true;
-      unsubCloud();
+      unsubDemo();
       if (es) es.close();
     };
-  }, [isAdmin, loadOverview]);
+  }, [isUnlocked, loadOverview]);
 
-  const handleGoogleAdminSignIn = async () => {
+  const handlePasscodeUnlock = async (e: FormEvent) => {
+    e.preventDefault();
     setAuthError(null);
     setSigningIn(true);
     try {
-      const user = await signInWithGoogle();
-      const allowed = await checkIsAdminUser(user);
-      setIsAdmin(allowed);
-      if (!allowed) {
-        setAuthError(
-          `Signed in as ${user.email || 'this account'}, which does not have administrator privileges.`
-        );
-      }
+      await adminLogin(passcode.trim());
+      await loadOverview();
+      setIsUnlocked(true);
+      setPasscode('');
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Google Sign-In failed.');
+      setAuthError(err instanceof Error ? err.message : 'Invalid admin passcode.');
     } finally {
       setSigningIn(false);
     }
   };
 
-  const handleAdminSignOut = async () => {
-    await signOutFirebase();
+  const handleAdminSignOut = () => {
+    clearStoredAdminKey();
     setData(null);
-    setIsAdmin(false);
+    setIsUnlocked(false);
     setAuthError(null);
-  };
-
-  const buildCurrentConfig = (overrides: Partial<PublicAppConfig> = {}): PublicAppConfig => {
-    const base = data?.config || createDefaultPublicConfig();
-    return {
-      ...base,
-      ...overrides,
-    };
   };
 
   const handleAdjustSubmit = async (e: FormEvent) => {
@@ -338,27 +235,18 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
     }
     setAdjustSaving(true);
     try {
-      await Promise.all([
-        adminAdjustBalanceInFirestore(
-          adjustTarget.userId,
-          adjustWallet,
-          adjustTarget.action,
-          numAmount,
-          adjustReason
-        ),
-        syncExpressAdminAdjustBalance({
-          userId: adjustTarget.userId,
-          walletType: adjustWallet,
-          action: adjustTarget.action,
-          amount: numAmount,
-          reason: adjustReason,
-        }),
-      ]);
+      await adminAdjustBalance({
+        userId: adjustTarget.userId,
+        walletType: adjustWallet,
+        action: adjustTarget.action,
+        amount: numAmount,
+        reason: adjustReason,
+      });
       setAdjustTarget(null);
       setAdjustAmount('');
       setAdjustReason('');
       await loadOverview();
-      showToast('User balance updated and synced to cloud database.');
+      showToast('User balance updated successfully.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to adjust balance.');
     } finally {
@@ -374,22 +262,15 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
     }
     setSavingPayments(true);
     try {
-      const existing = data?.config.paymentNumbers || [];
-      const newEntry: PaymentNumberEntry = {
-        id: `pn_${Date.now()}`,
+      await adminAddPaymentNumber({
         method: newMethod,
         channelLabel: newChannel.trim(),
         number: newNumber.trim(),
         typeLabel: newTypeLabel.trim() || 'Personal (Send Money)',
-      };
-      const updatedPaymentNumbers = [newEntry, ...existing].slice(0, 20);
-      const nextConfig = buildCurrentConfig({ paymentNumbers: updatedPaymentNumbers });
-
-      await adminSaveAppConfigInFirestore(nextConfig);
-      await syncExpressAdminPaymentNumbers(updatedPaymentNumbers);
+      });
       setNewNumber('');
       await loadOverview();
-      showToast('Payment number saved and synced across all users.');
+      showToast('Payment number saved.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to add payment number.');
     } finally {
@@ -400,14 +281,9 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
   const handleDeletePaymentNumber = async (id: string) => {
     setSavingPayments(true);
     try {
-      const existing = data?.config.paymentNumbers || [];
-      const updatedPaymentNumbers = existing.filter((p) => p.id !== id);
-      const nextConfig = buildCurrentConfig({ paymentNumbers: updatedPaymentNumbers });
-
-      await adminSaveAppConfigInFirestore(nextConfig);
-      await syncExpressAdminPaymentNumbers(updatedPaymentNumbers);
+      await adminDeletePaymentNumber(id);
       await loadOverview();
-      showToast('Payment number removed and synced to cloud.');
+      showToast('Payment number removed.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to remove payment number.');
     } finally {
@@ -419,17 +295,14 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
     e.preventDefault();
     setSavingSettings(true);
     try {
-      const patch = {
+      await adminSaveSettings({
         telegramGroupUrl: tgUrl.trim(),
         supportUrl: supUrl.trim(),
         welcomeNotice: noticeText.trim(),
         registrationBonus: Math.min(Math.max(Number(regBonus) || 0, 0), 10000),
-      };
-      const nextConfig = buildCurrentConfig(patch);
-      await adminSaveAppConfigInFirestore(nextConfig);
-      await syncExpressAdminSettings(patch);
+      });
       await loadOverview();
-      showToast('Settings saved and synced live for all users.');
+      showToast('Settings saved successfully.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to save settings.');
     } finally {
@@ -453,19 +326,16 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
           imageUrl: b.imageUrl.trim() || DEFAULT_HERO_BANNERS[0].imageUrl,
         }));
 
-      const patch = {
+      await adminSaveSettings({
         siteName: cleanedSiteName,
         logoUrl: cleanedLogo,
         heroBanners:
           cleanedBanners.length > 0
             ? cleanedBanners
             : DEFAULT_HERO_BANNERS.map((b) => ({ ...b })),
-      };
-      const nextConfig = buildCurrentConfig(patch);
-      await adminSaveAppConfigInFirestore(nextConfig);
-      await syncExpressAdminSettings(patch);
+      });
       await loadOverview();
-      showToast('Website name, logo & hero banners published live to all devices!');
+      showToast('Website name, logo & hero banners published!');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to save branding & banners.');
     } finally {
@@ -557,11 +427,9 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
   const handleSavePlans = async (plansToSave: VipPlan[] = editablePlans) => {
     setSavingPlans(true);
     try {
-      const nextConfig = buildCurrentConfig({ vipPlans: plansToSave });
-      await adminSaveAppConfigInFirestore(nextConfig);
-      await syncExpressAdminPlans(plansToSave);
+      await adminSavePlans(plansToSave);
       await loadOverview();
-      showToast('VIP plans, prices, income & validity published live to all users!');
+      showToast('VIP plans, prices, income & validity published live!');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to save VIP plans.');
     } finally {
@@ -608,56 +476,21 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
     await handleSavePlans(nextPlans);
   };
 
-  const handleAddAdminRole = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!newAdminUid.trim() || !newAdminEmail.trim()) {
-      showToast('Both Firebase UID and verified Gmail address are required.');
-      return;
-    }
-    setSavingRole(true);
-    try {
-      await addAdminRoleInFirestore(newAdminUid.trim(), newAdminEmail.trim());
-      setNewAdminUid('');
-      setNewAdminEmail('');
-      const updated = await fetchAdminRolesFromFirestore();
-      setAdminRoles(updated);
-      showToast('Admin access granted.');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not add admin role.');
-    } finally {
-      setSavingRole(false);
-    }
-  };
-
-  const handleRemoveAdminRole = async (uid: string) => {
-    setSavingRole(true);
-    try {
-      await removeAdminRoleInFirestore(uid);
-      const updated = await fetchAdminRolesFromFirestore();
-      setAdminRoles(updated);
-      showToast('Admin access revoked.');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not revoke admin role.');
-    } finally {
-      setSavingRole(false);
-    }
-  };
-
   // =========================================================================
-  // AUTH GATE & ROLE CHECK
+  // PASSCODE AUTH GATE
   // =========================================================================
-  if (!authReady || checkingRole) {
+  if (checkingAuth) {
     return (
       <div className="min-h-screen bg-[#081123] text-white flex items-center justify-center p-4">
         <div className="text-center space-y-2.5">
           <div className="w-8 h-8 rounded-full border-2 border-slate-700 border-t-sky-400 animate-spin mx-auto" />
-          <p className="text-xs text-slate-400">Verifying administrator credentials...</p>
+          <p className="text-xs text-slate-400">Loading admin panel...</p>
         </div>
       </div>
     );
   }
 
-  if (!firebaseUser) {
+  if (!isUnlocked) {
     return (
       <div className="min-h-screen bg-[#081123] text-white flex items-center justify-center p-4">
         <div className="w-full max-w-sm bg-white text-slate-900 rounded-3xl p-6 space-y-5 shadow-2xl">
@@ -668,7 +501,7 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
               </span>
               <div>
                 <h1 className="font-display text-lg font-bold">Admin Control Panel</h1>
-                <p className="text-xs text-slate-500">Cloud-Synced Management</p>
+                <p className="text-xs text-slate-500">Demo & Server Management</p>
               </div>
             </div>
             <button
@@ -681,8 +514,8 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
           </div>
 
           <div className="p-3.5 rounded-2xl bg-slate-100 border border-slate-200 text-xs text-slate-700 leading-relaxed">
-            Sign in with your verified administrator Google account to manage plans, banners,
-            branding, deposits, withdrawals, and live site settings across all devices.
+            Enter your admin passcode to manage VIP plans, prices, banners, branding, deposits, and
+            withdrawals.
           </div>
 
           {authError && (
@@ -691,70 +524,25 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
             </div>
           )}
 
-          <button
-            type="button"
-            disabled={signingIn}
-            onClick={handleGoogleAdminSignIn}
-            className="w-full min-h-[48px] rounded-xl bg-[#0B1221] text-white font-semibold text-sm hover:bg-slate-800 inline-flex items-center justify-center gap-2.5 disabled:opacity-50"
-          >
-            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                fill="#4285F4"
-                d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
-              />
-              <path
-                fill="#EA4335"
-                d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
-              />
-            </svg>
-            {signingIn ? 'Signing in...' : 'Sign in with Admin Google Account'}
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (!isAdmin) {
-    return (
-      <div className="min-h-screen bg-[#081123] text-white flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-white text-slate-900 rounded-3xl p-6 space-y-5 shadow-2xl text-center">
-          <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
-            <ShieldAlert className="w-6 h-6" />
-          </div>
-          <div className="space-y-1.5">
-            <h1 className="font-display text-lg font-bold text-slate-950">Access Denied</h1>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              The account <strong className="font-mono">{firebaseUser.email}</strong> does not have
-              administrator permission to access this panel.
-            </p>
-            <p className="text-[11px] text-slate-500">
-              Your UID: <span className="font-mono select-all">{firebaseUser.uid}</span>
-            </p>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
+          <form onSubmit={handlePasscodeUnlock} className="space-y-3">
+            <input
+              type="password"
+              required
+              autoFocus
+              value={passcode}
+              onChange={(e) => setPasscode(e.target.value)}
+              placeholder="Enter admin passcode"
+              className="w-full min-h-[46px] px-4 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600"
+            />
             <button
-              type="button"
-              onClick={handleAdminSignOut}
-              className="min-h-[44px] rounded-xl border border-slate-300 text-slate-800 text-xs font-semibold hover:bg-slate-50"
+              type="submit"
+              disabled={signingIn}
+              className="w-full min-h-[48px] rounded-xl bg-[#0B1221] text-white font-semibold text-sm hover:bg-slate-800 inline-flex items-center justify-center gap-2 disabled:opacity-50"
             >
-              Switch Account
+              <Lock className="w-4 h-4" />
+              {signingIn ? 'Unlocking...' : 'Unlock Admin Panel'}
             </button>
-            <button
-              type="button"
-              onClick={onExitToApp}
-              className="min-h-[44px] rounded-xl bg-[#0B1221] text-white text-xs font-semibold hover:bg-slate-800"
-            >
-              Back to App
-            </button>
-          </div>
+          </form>
         </div>
       </div>
     );
@@ -789,7 +577,7 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
               </h1>
               <p className="text-[11px] text-emerald-400 hidden sm:flex items-center gap-1">
                 <ShieldCheck className="w-3 h-3" />
-                Cloud Sync Active ({firebaseUser.email})
+                Live Management Active
               </p>
             </div>
           </div>
@@ -809,7 +597,7 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
               className="min-h-[38px] px-3 rounded-lg bg-rose-600/20 border border-rose-500/40 text-rose-300 text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <LogOut className="w-3.5 h-3.5" />
-              Sign Out
+              Lock Panel
             </button>
           </div>
         </div>
@@ -861,7 +649,7 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
               { key: 'plans', label: `VIP Plans (${editablePlans.length})` },
               { key: 'branding', label: `Banners & Branding` },
               { key: 'payments', label: 'Payment Numbers' },
-              { key: 'settings', label: 'Settings & Access' },
+              { key: 'settings', label: 'Settings' },
             ] as const
           ).map((item) => (
             <button
@@ -941,8 +729,7 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
                             type="button"
                             onClick={async () => {
                               try {
-                                await adminUpdateDepositStatusInFirestore(dep.id, 'Confirmed');
-                                await syncExpressAdminConfirmDeposit(dep.id);
+                                await adminConfirmDeposit(dep.id);
                                 await loadOverview();
                                 showToast('Deposit confirmed and credited.');
                               } catch (err) {
@@ -960,8 +747,7 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
                             type="button"
                             onClick={async () => {
                               try {
-                                await adminUpdateDepositStatusInFirestore(dep.id, 'Rejected');
-                                await syncExpressAdminRejectDeposit(dep.id);
+                                await adminRejectDeposit(dep.id);
                                 await loadOverview();
                                 showToast('Deposit rejected.');
                               } catch (err) {
@@ -1123,8 +909,7 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
                             type="button"
                             onClick={async () => {
                               try {
-                                await adminUpdateWithdrawStatusInFirestore(wd.id, 'Approved');
-                                await syncExpressAdminApproveWithdraw(wd.id);
+                                await adminApproveWithdraw(wd.id);
                                 await loadOverview();
                                 showToast('Withdrawal approved.');
                               } catch (err) {
@@ -1141,8 +926,7 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
                             type="button"
                             onClick={async () => {
                               try {
-                                await adminUpdateWithdrawStatusInFirestore(wd.id, 'Rejected');
-                                await syncExpressAdminRejectWithdraw(wd.id);
+                                await adminRejectWithdraw(wd.id);
                                 await loadOverview();
                                 showToast('Withdrawal rejected and refunded to user.');
                               } catch (err) {
@@ -1872,70 +1656,9 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
                 disabled={savingSettings}
                 className="w-full min-h-[46px] rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-sm font-semibold disabled:opacity-60"
               >
-                {savingSettings ? 'Saving Settings...' : 'Save Settings to Cloud'}
+                {savingSettings ? 'Saving Settings...' : 'Save Settings'}
               </button>
             </form>
-
-            {isBootstrapAdminUser(firebaseUser) && (
-              <div className="rounded-2xl bg-[#101A30] border border-slate-800 p-5 space-y-4">
-                <div>
-                  <h2 className="font-display text-base font-bold text-white">
-                    Admin Team Permissions
-                  </h2>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Primary owner: <span className="font-mono text-sky-400">{BOOTSTRAP_ADMIN_EMAIL}</span>.
-                    You can grant or revoke cloud Admin access for additional verified Google UIDs.
-                  </p>
-                </div>
-
-                <form onSubmit={handleAddAdminRole} className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  <input
-                    type="text"
-                    required
-                    value={newAdminUid}
-                    onChange={(e) => setNewAdminUid(e.target.value)}
-                    placeholder="Firebase User UID"
-                    className="min-h-[40px] px-3 rounded-xl bg-slate-950 border border-slate-700 font-mono text-xs text-white"
-                  />
-                  <input
-                    type="email"
-                    required
-                    value={newAdminEmail}
-                    onChange={(e) => setNewAdminEmail(e.target.value)}
-                    placeholder="admin@example.com"
-                    className="min-h-[40px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
-                  />
-                  <button
-                    type="submit"
-                    disabled={savingRole}
-                    className="min-h-[40px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
-                  >
-                    {savingRole ? 'Adding...' : 'Grant Admin'}
-                  </button>
-                </form>
-
-                {adminRoles.length > 0 && (
-                  <div className="divide-y divide-slate-800 rounded-xl border border-slate-800 bg-slate-950/50">
-                    {adminRoles.map((role) => (
-                      <div key={role.uid} className="p-3 flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-white truncate">{role.email}</p>
-                          <p className="font-mono text-[11px] text-slate-400 truncate">{role.uid}</p>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={savingRole}
-                          onClick={() => void handleRemoveAdminRole(role.uid)}
-                          className="min-h-[32px] px-2.5 rounded-lg bg-rose-600/20 border border-rose-500/40 text-rose-300 text-xs font-semibold shrink-0"
-                        >
-                          Revoke
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         )}
       </main>

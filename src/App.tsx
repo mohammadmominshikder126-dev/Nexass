@@ -1,5 +1,4 @@
-import type { User as FirebaseUser } from 'firebase/auth';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   buyVipPlan,
   claimDailyProductIncome,
@@ -10,7 +9,6 @@ import {
   getStoredToken,
   isExpressBackendActive,
   loginAccount,
-  loginWithGoogleAccount,
   redeemGiftCode,
   registerAccount,
   saveBankCard,
@@ -19,27 +17,7 @@ import {
   updateAccountDetails,
 } from './api';
 import { createDefaultPublicConfig, VIP_PLANS } from './data/plans';
-import {
-  buyVipPlanInFirestore,
-  claimDailySalaryInFirestore,
-  claimUserProductInFirestore,
-  createDepositInFirestore,
-  createWithdrawalInFirestore,
-  ensureFirebaseUserProfile,
-  fetchUserBundleFromFirestore,
-  isVerifiedFirebaseUser,
-  redeemGiftCodeInFirestore,
-  signInWithGoogle,
-  signOutFirebase,
-  subscribeAuthState,
-  subscribeToAppConfig,
-  subscribeToUserProducts,
-  subscribeToUserProfile,
-  subscribeToUserTeam,
-  subscribeToUserTransactions,
-  syncAccountDetailsToFirestore,
-  syncBankCardToFirestore,
-} from './firebase';
+import { subscribeDemoSync } from './demoFallback';
 import {
   AccountDetailsView,
   BankCardView,
@@ -93,10 +71,7 @@ export default function App() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [showTelegramPopup, setShowTelegramPopup] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
-  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
-  const [authReady, setAuthReady] = useState(false);
   const [authInitialMode, setAuthInitialMode] = useState<'login' | 'register'>('register');
-  const signedOutExplicitlyRef = useRef(false);
 
   const searchParams = new URLSearchParams(window.location.search);
   const urlRefCode = (searchParams.get('ref') || '').trim();
@@ -128,18 +103,6 @@ export default function App() {
       // Keep current config on transient errors
     }
 
-    if (isVerifiedFirebaseUser(firebaseUser)) {
-      try {
-        const fbBundle = await fetchUserBundleFromFirestore(firebaseUser.uid);
-        if (fbBundle) {
-          setBundle(fbBundle);
-          return;
-        }
-      } catch {
-        // Ignore transient Firestore error
-      }
-    }
-
     if (getStoredToken()) {
       try {
         const session = await fetchSession();
@@ -148,7 +111,7 @@ export default function App() {
         // Ignore if unauthenticated
       }
     }
-  }, [firebaseUser]);
+  }, []);
 
   useEffect(() => {
     const syncRoute = () => setIsAdminRoute(isAdminPath());
@@ -160,50 +123,14 @@ export default function App() {
     };
   }, []);
 
-  // Track Firebase Auth readiness state
+  // Initial load: fetch config & restore account session cleanly
   useEffect(() => {
-    const unsubscribe = subscribeAuthState((user) => {
-      setFirebaseUser(user);
-      setAuthReady(true);
-    });
-    return () => unsubscribe();
-  }, []);
-
-  // Subscribe to global Firestore config/app immediately for ALL visitors and devices
-  useEffect(() => {
-    const unsubConfig = subscribeToAppConfig((cloudConfig) => {
-      setAppConfig(cloudConfig);
-    });
-    return () => unsubConfig();
-  }, []);
-
-  // Initial load: fetch config from Firestore & restore either Firebase Google session or Express session
-  useEffect(() => {
-    if (!authReady) return;
     let active = true;
     (async () => {
       try {
         const cfg = await fetchAppConfig().catch(() => DEFAULT_PUBLIC_CONFIG);
         if (!active) return;
         setAppConfig(cfg);
-
-        if (isVerifiedFirebaseUser(firebaseUser) && !signedOutExplicitlyRef.current) {
-          await ensureFirebaseUserProfile(firebaseUser, urlRefCode);
-          const fbBundle = await fetchUserBundleFromFirestore(firebaseUser.uid);
-          if (!active) return;
-          if (fbBundle) {
-            setBundle(fbBundle);
-            if (
-              isRegisterUrl &&
-              (!urlRefCode ||
-                urlRefCode.toUpperCase() !== (fbBundle.user.referralCode || '').toUpperCase())
-            ) {
-              setAuthInitialMode('register');
-              setSubPage('auth');
-            }
-            return;
-          }
-        }
 
         if (getStoredToken()) {
           try {
@@ -237,15 +164,17 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [authReady, firebaseUser, isRegisterUrl, urlRefCode]);
+  }, [isRegisterUrl, urlRefCode]);
 
-  // Real-time Express SSE sync when Express Node server is active
+  // Real-time Express SSE + cross-tab Demo sync
   useEffect(() => {
     let events: EventSource | null = null;
     let cancelled = false;
     const handleSync = () => {
       void refreshLiveData();
     };
+
+    const unsubDemo = subscribeDemoSync(handleSync);
 
     void isExpressBackendActive().then((active) => {
       if (cancelled || !active) return;
@@ -255,54 +184,13 @@ export default function App() {
 
     return () => {
       cancelled = true;
+      unsubDemo();
       if (events) {
         events.removeEventListener('sync', handleSync);
         events.close();
       }
     };
   }, [refreshLiveData]);
-
-  // Real-time Firestore subscriptions for authenticated Google users
-  useEffect(() => {
-    if (!authReady || !isVerifiedFirebaseUser(firebaseUser) || signedOutExplicitlyRef.current) {
-      return;
-    }
-
-    const uid = firebaseUser.uid;
-    const unsubProfile = subscribeToUserProfile(uid, (profile) => {
-      setBundle((prev) => {
-        if (!prev) {
-          return {
-            token: `firebase_${uid}`,
-            user: profile,
-            products: [],
-            transactions: [],
-            team: [],
-          };
-        }
-        return { ...prev, user: profile };
-      });
-    });
-
-    const unsubProducts = subscribeToUserProducts(uid, (products) => {
-      setBundle((prev) => (prev ? { ...prev, products } : prev));
-    });
-
-    const unsubTx = subscribeToUserTransactions(uid, (transactions) => {
-      setBundle((prev) => (prev ? { ...prev, transactions } : prev));
-    });
-
-    const unsubTeam = subscribeToUserTeam(uid, (team) => {
-      setBundle((prev) => (prev ? { ...prev, team } : prev));
-    });
-
-    return () => {
-      unsubProfile();
-      unsubProducts();
-      unsubTx();
-      unsubTeam();
-    };
-  }, [authReady, firebaseUser]);
 
   const handleSelectTab = (tab: TabKey) => {
     setActiveTab(tab);
@@ -311,9 +199,7 @@ export default function App() {
   };
 
   const handleSignOut = () => {
-    signedOutExplicitlyRef.current = true;
     clearStoredToken();
-    void signOutFirebase().catch(() => {});
     setBundle(null);
     setAuthInitialMode('login');
     setSubPage('auth');
@@ -331,7 +217,6 @@ export default function App() {
   };
 
   const handleLogin = async (phone: string, password: string) => {
-    signedOutExplicitlyRef.current = false;
     const next = await loginAccount(phone, password);
     clearReferralUrl();
     setBundle(next);
@@ -347,7 +232,6 @@ export default function App() {
     fullName?: string;
     referralCode?: string;
   }) => {
-    signedOutExplicitlyRef.current = false;
     const next = await registerAccount(payload);
     clearReferralUrl();
     setBundle(next);
@@ -357,33 +241,6 @@ export default function App() {
     showToast(
       `Registration successful! ${appConfig.registrationBonus} BDT bonus added to your account.`
     );
-  };
-
-  const handleGoogleLogin = async (referralCode?: string) => {
-    signedOutExplicitlyRef.current = false;
-    const fbUser = await signInWithGoogle();
-    await ensureFirebaseUserProfile(fbUser, referralCode || urlRefCode);
-    const fbBundle = await fetchUserBundleFromFirestore(fbUser.uid);
-
-    // Also sync best-effort with Express if active
-    const expressBundle = await loginWithGoogleAccount({
-      uid: fbUser.uid,
-      email: fbUser.email,
-      displayName: fbUser.displayName,
-      referralCode: referralCode || urlRefCode,
-    });
-
-    const activeBundle = fbBundle || expressBundle;
-    if (!activeBundle) {
-      throw new Error('Could not load your user profile from cloud storage.');
-    }
-
-    clearReferralUrl();
-    setBundle(activeBundle);
-    setSubPage(null);
-    setActiveTab('home');
-    setShowTelegramPopup(true);
-    showToast(`Signed in with Google as ${activeBundle.user.fullName}`);
   };
 
   const handleSelectPlan = (plan: VipPlan) => {
@@ -404,15 +261,8 @@ export default function App() {
       throw new Error('Selected VIP plan was not found.');
     }
 
-    if (isVerifiedFirebaseUser(firebaseUser)) {
-      await buyVipPlanInFirestore(firebaseUser.uid, matchedPlan, undefined, true);
-      const updated = await fetchUserBundleFromFirestore(firebaseUser.uid);
-      if (updated) setBundle(updated);
-    } else {
-      const next = await buyVipPlan(planId);
-      setBundle(next);
-    }
-
+    const next = await buyVipPlan(planId);
+    setBundle(next);
     setSelectedPlan(null);
     setProductsSubTab('active');
     setActiveTab('products');
@@ -423,15 +273,8 @@ export default function App() {
   const handleClaimIncome = async (productId: string) => {
     setClaimingId(productId);
     try {
-      const targetProd = bundle?.products.find((p) => p.id === productId);
-      if (isVerifiedFirebaseUser(firebaseUser) && targetProd) {
-        await claimUserProductInFirestore(firebaseUser.uid, targetProd, true);
-        const updated = await fetchUserBundleFromFirestore(firebaseUser.uid);
-        if (updated) setBundle(updated);
-      } else {
-        const next = await claimDailyProductIncome(productId);
-        setBundle(next);
-      }
+      const next = await claimDailyProductIncome(productId);
+      setBundle(next);
       showToast('Daily income added to your withdrawal balance.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not claim daily income.');
@@ -441,11 +284,6 @@ export default function App() {
   };
 
   const handleRefreshBalance = async () => {
-    if (isVerifiedFirebaseUser(firebaseUser)) {
-      const updated = await fetchUserBundleFromFirestore(firebaseUser.uid);
-      if (updated) setBundle(updated);
-      return;
-    }
     const next = await fetchSession();
     setBundle(next);
   };
@@ -457,53 +295,14 @@ export default function App() {
     txId?: string;
     bonusPct?: number;
   }) => {
-    if (isVerifiedFirebaseUser(firebaseUser) && bundle) {
-      const bonusAmount =
-        payload.bonusPct && payload.bonusPct > 0
-          ? Number(((payload.amount * payload.bonusPct) / 100).toFixed(2))
-          : 0;
-      await createDepositInFirestore(
-        firebaseUser.uid,
-        bundle.user.phone,
-        bundle.user.fullName,
-        {
-          amount: payload.amount,
-          bonusAmount,
-          method: payload.method,
-          channel: payload.channel,
-          txId: payload.txId,
-        }
-      );
-      const updated = await fetchUserBundleFromFirestore(firebaseUser.uid);
-      if (updated) setBundle(updated);
-    } else {
-      const next = await submitRecharge(payload);
-      setBundle(next);
-    }
+    const next = await submitRecharge(payload);
+    setBundle(next);
     showToast('Deposit request submitted. Balance will update after admin confirmation.');
   };
 
   const handleWithdrawSubmit = async (payload: { amount: number; password: string }) => {
-    if (isVerifiedFirebaseUser(firebaseUser) && bundle) {
-      if (bundle.products.length === 0) {
-        throw new Error('You must activate at least 1 VIP package before withdrawing.');
-      }
-      if (!bundle.user.bankCardVerified || !bundle.user.bankAccountNumber?.trim()) {
-        throw new Error('Please complete your bank card setup before withdrawing.');
-      }
-      await createWithdrawalInFirestore(
-        firebaseUser.uid,
-        bundle.user,
-        payload.amount,
-        undefined,
-        true
-      );
-      const updated = await fetchUserBundleFromFirestore(firebaseUser.uid);
-      if (updated) setBundle(updated);
-    } else {
-      const next = await submitWithdraw(payload);
-      setBundle(next);
-    }
+    const next = await submitWithdraw(payload);
+    setBundle(next);
     setSubPage('records');
     showToast(`Withdrawal request for BDT ${payload.amount.toLocaleString('en-US')} submitted.`);
   };
@@ -513,39 +312,20 @@ export default function App() {
     bankName: PayoutMethod;
     bankAccountNumber: string;
   }) => {
-    if (isVerifiedFirebaseUser(firebaseUser)) {
-      await syncBankCardToFirestore(firebaseUser.uid, payload);
-      const updated = await fetchUserBundleFromFirestore(firebaseUser.uid);
-      if (updated) setBundle(updated);
-    } else {
-      const next = await saveBankCard(payload);
-      setBundle(next);
-    }
+    const next = await saveBankCard(payload);
+    setBundle(next);
     showToast('Bank card saved successfully.');
   };
 
   const handleClaimSalary = async () => {
-    if (isVerifiedFirebaseUser(firebaseUser) && bundle) {
-      const validCount = bundle.team.filter((m) => m.validVip).length;
-      await claimDailySalaryInFirestore(firebaseUser.uid, validCount);
-      const updated = await fetchUserBundleFromFirestore(firebaseUser.uid);
-      if (updated) setBundle(updated);
-    } else {
-      const next = await claimDailySalary();
-      setBundle(next);
-    }
+    const next = await claimDailySalary();
+    setBundle(next);
     showToast('Daily salary bonus added to your withdrawal balance.');
   };
 
   const handleRedeemGift = async (code: string) => {
-    if (isVerifiedFirebaseUser(firebaseUser)) {
-      await redeemGiftCodeInFirestore(firebaseUser.uid, code);
-      const updated = await fetchUserBundleFromFirestore(firebaseUser.uid);
-      if (updated) setBundle(updated);
-    } else {
-      const next = await redeemGiftCode(code);
-      setBundle(next);
-    }
+    const next = await redeemGiftCode(code);
+    setBundle(next);
     showToast(`Gift code ${code.toUpperCase()} redeemed successfully.`);
   };
 
@@ -555,14 +335,8 @@ export default function App() {
     payoutAccount?: string;
     newPassword?: string;
   }) => {
-    if (isVerifiedFirebaseUser(firebaseUser)) {
-      await syncAccountDetailsToFirestore(firebaseUser.uid, payload);
-      const updated = await fetchUserBundleFromFirestore(firebaseUser.uid);
-      if (updated) setBundle(updated);
-    } else {
-      const next = await updateAccountDetails(payload);
-      setBundle(next);
-    }
+    const next = await updateAccountDetails(payload);
+    setBundle(next);
     showToast('Account settings saved.');
   };
 
@@ -598,7 +372,6 @@ export default function App() {
           registrationBonus={appConfig.registrationBonus}
           onLogin={handleLogin}
           onRegister={handleRegister}
-          onGoogleLogin={handleGoogleLogin}
           onCancel={bundle?.user ? () => setSubPage(null) : undefined}
           initialReferralCode={urlRefCode}
           initialMode={isRegisterUrl ? 'register' : authInitialMode}
@@ -640,7 +413,7 @@ export default function App() {
           <WithdrawView
             user={bundle.user}
             products={safeProducts}
-            requirePassword={!isVerifiedFirebaseUser(firebaseUser)}
+            requirePassword={true}
             onBack={() => setSubPage(null)}
             onGoToPlans={() => {
               setSubPage(null);
