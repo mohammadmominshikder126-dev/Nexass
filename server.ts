@@ -31,6 +31,7 @@ const ADMIN_PASSCODE = process.env.ADMIN_PASSCODE || 'admin123';
 
 interface StoredUser extends UserProfile {
   passwordHash: string;
+  withdrawPolicyV2?: boolean;
 }
 
 interface DatabaseSchema {
@@ -96,16 +97,21 @@ function loadDatabase(): DatabaseSchema {
         const mainBal = legacyUnfolded
           ? Number(((u.rechargeBalance || 0) + (u.withdrawalBalance || 0)).toFixed(2))
           : Number((u.rechargeBalance || 0).toFixed(2));
+        const totalBotProfit = Number((u.totalBotProfit ?? 0).toFixed(2));
+        const migratedWithdrawBal = u.withdrawPolicyV2
+          ? Number(Math.max(0, Math.min(mainBal, u.withdrawalBalance ?? 0)).toFixed(2))
+          : Number(Math.min(mainBal, totalBotProfit).toFixed(2));
         users[id] = {
           ...u,
           fullName: u.fullName === 'Nexas সদস্য' ? 'Nexas Member' : u.fullName,
           rechargeBalance: mainBal,
-          withdrawalBalance: mainBal,
+          withdrawalBalance: migratedWithdrawBal,
+          withdrawPolicyV2: true,
           botBalance: Number((u.botBalance ?? 0).toFixed(2)),
           botCycleStartedAt: u.botCycleStartedAt ?? null,
           botCycleEndsAt: u.botCycleEndsAt ?? null,
           lastBotProfit: Number((u.lastBotProfit ?? 0).toFixed(2)),
-          totalBotProfit: Number((u.totalBotProfit ?? 0).toFixed(2)),
+          totalBotProfit,
           claimedRanks: Array.isArray(u.claimedRanks) ? u.claimedRanks : [],
           bankHolderName: u.bankHolderName ?? u.fullName ?? '',
           bankName: u.bankName ?? u.payoutMethod ?? 'bKash',
@@ -204,7 +210,7 @@ function broadcastSync(reason: string): void {
 }
 
 function toPublicUser(user: StoredUser): UserProfile {
-  const { passwordHash: _, ...rest } = user;
+  const { passwordHash: _, withdrawPolicyV2: __, ...rest } = user;
   return rest;
 }
 
@@ -224,7 +230,7 @@ function settleBotIfDue(userId: string): boolean {
   const payout = Number((principal * 2).toFixed(2));
 
   user.rechargeBalance = Number((user.rechargeBalance + payout).toFixed(2));
-  user.withdrawalBalance = user.rechargeBalance;
+  user.withdrawalBalance = Number(((user.withdrawalBalance || 0) + profit).toFixed(2));
   user.botBalance = 0;
   user.botCycleStartedAt = null;
   user.botCycleEndsAt = null;
@@ -237,7 +243,7 @@ function settleBotIfDue(userId: string): boolean {
     type: 'Bot Profit',
     amount: payout,
     status: 'Completed',
-    note: `24h Bot cycle completed: BDT ${principal.toLocaleString('en-US')} doubled to BDT ${payout.toLocaleString('en-US')} (+BDT ${profit.toLocaleString('en-US')} profit) added to Main Wallet`,
+    note: `24h Bot cycle completed: BDT ${principal.toLocaleString('en-US')} doubled to BDT ${payout.toLocaleString('en-US')} (+BDT ${profit.toLocaleString('en-US')} profit added to Withdraw Balance)`,
     createdAt: new Date().toISOString(),
   });
   return true;
@@ -429,7 +435,8 @@ async function startServer() {
       referralCode: newCode,
       referredBy: referrer?.id,
       rechargeBalance: regBonus,
-      withdrawalBalance: regBonus,
+      withdrawalBalance: 0,
+      withdrawPolicyV2: true,
       botBalance: 0,
       botCycleStartedAt: null,
       botCycleEndsAt: null,
@@ -544,7 +551,8 @@ async function startServer() {
           newCode.length >= 4 ? newCode : `NXW${Math.floor(10000 + Math.random() * 89999)}`,
         referredBy: referrer?.id,
         rechargeBalance: regBonus,
-        withdrawalBalance: regBonus,
+        withdrawalBalance: 0,
+        withdrawPolicyV2: true,
         botBalance: 0,
         botCycleStartedAt: null,
         botCycleEndsAt: null,
@@ -675,17 +683,22 @@ async function startServer() {
       return;
     }
 
-    const { amount, password } = req.body as {
+    const { amount, password, method } = req.body as {
       amount?: number;
       password?: string;
+      method?: 'bKash' | 'Nagad';
     };
     const numericAmount = Number(amount);
     if (!Number.isFinite(numericAmount) || numericAmount < 200) {
       res.status(400).json({ error: 'Minimum withdrawal amount is 200 BDT.' });
       return;
     }
-    if (numericAmount > user.rechargeBalance) {
-      res.status(400).json({ error: 'Insufficient Main Wallet balance.' });
+    const availableWithdraw = Number(user.withdrawalBalance || 0);
+    if (numericAmount > availableWithdraw) {
+      res.status(400).json({
+        error:
+          'Insufficient Withdraw Balance. Deposit balance cannot be withdrawn — only 24h Bot profit is added to Withdraw Balance.',
+      });
       return;
     }
     if (!password || user.passwordHash !== hashPassword(password)) {
@@ -693,8 +706,11 @@ async function startServer() {
       return;
     }
 
-    user.rechargeBalance = Number((user.rechargeBalance - numericAmount).toFixed(2));
-    user.withdrawalBalance = user.rechargeBalance;
+    const chosenMethod: PayoutMethod =
+      method === 'bKash' || method === 'Nagad' ? method : user.payoutMethod || 'bKash';
+
+    user.withdrawalBalance = Number((availableWithdraw - numericAmount).toFixed(2));
+    user.rechargeBalance = Math.max(0, Number((user.rechargeBalance - numericAmount).toFixed(2)));
     const wdId = 'wd_' + crypto.randomBytes(6).toString('hex');
     const createdAt = new Date().toISOString();
 
@@ -704,10 +720,10 @@ async function startServer() {
       userPhone: user.phone,
       userName: user.fullName,
       amount: numericAmount,
-      method: user.payoutMethod,
+      method: chosenMethod,
       accountNumber: user.bankAccountNumber,
-      bankHolderName: user.bankHolderName,
-      bankName: user.bankName,
+      bankHolderName: user.bankHolderName || user.fullName,
+      bankName: chosenMethod,
       status: 'Processing',
       createdAt,
     };
@@ -717,10 +733,10 @@ async function startServer() {
       id: wdId,
       type: 'Withdraw',
       amount: numericAmount,
-      method: user.payoutMethod,
+      method: chosenMethod,
       accountRef: user.bankAccountNumber,
       status: 'Processing',
-      note: `Withdrawal request to ${user.bankName} (${user.bankAccountNumber})`,
+      note: `Withdrawal request to ${chosenMethod} (${user.bankAccountNumber})`,
       createdAt,
     };
     db.transactions[auth.userId].unshift(txn);
@@ -760,7 +776,9 @@ async function startServer() {
     const endsMs = startedMs + 24 * 3600 * 1000;
 
     user.rechargeBalance = Number((user.rechargeBalance - cleanAmount).toFixed(2));
-    user.withdrawalBalance = user.rechargeBalance;
+    user.withdrawalBalance = Number(
+      Math.min(Number(user.withdrawalBalance || 0), user.rechargeBalance).toFixed(2)
+    );
     user.botBalance = cleanAmount;
     user.botCycleStartedAt = new Date(startedMs).toISOString();
     user.botCycleEndsAt = new Date(endsMs).toISOString();
@@ -825,7 +843,6 @@ async function startServer() {
 
     user.claimedRanks.push(rank.id);
     user.rechargeBalance = Number((user.rechargeBalance + rank.bonus).toFixed(2));
-    user.withdrawalBalance = user.rechargeBalance;
     db.transactions[auth.userId] = db.transactions[auth.userId] || [];
     db.transactions[auth.userId].unshift({
       id: 'txn_rnk_' + crypto.randomBytes(5).toString('hex'),
@@ -852,12 +869,12 @@ async function startServer() {
       bankName?: PayoutMethod;
       bankAccountNumber?: string;
     };
-    if (!bankHolderName?.trim() || !bankName || !bankAccountNumber?.trim()) {
-      res.status(400).json({ error: 'Please provide account holder name, payment method, and account number.' });
+    if (!bankName || !bankAccountNumber?.trim()) {
+      res.status(400).json({ error: 'Please select bKash or Nagad and enter your account number.' });
       return;
     }
     const user = db.users[auth.userId];
-    user.bankHolderName = bankHolderName.trim();
+    user.bankHolderName = bankHolderName?.trim() || user.fullName || 'Nexas Member';
     user.bankName = bankName;
     user.payoutMethod = bankName;
     user.bankAccountNumber = bankAccountNumber.trim();
@@ -927,7 +944,6 @@ async function startServer() {
       if (!upline) break;
       const commission = Number((plan.price * rates[lvl]).toFixed(2));
       upline.rechargeBalance = Number((upline.rechargeBalance + commission).toFixed(2));
-      upline.withdrawalBalance = upline.rechargeBalance;
       upline.invitedEarnings = Number((upline.invitedEarnings + commission).toFixed(2));
       const teamList = db.team[upline.id] || [];
       const memberEntry = teamList.find((m) => m.phone === user.phone);
@@ -992,7 +1008,6 @@ async function startServer() {
 
     const user = db.users[auth.userId];
     user.rechargeBalance = Number((user.rechargeBalance + product.dailyIncome).toFixed(2));
-    user.withdrawalBalance = user.rechargeBalance;
 
     db.transactions[auth.userId].unshift({
       id: 'txn_' + crypto.randomBytes(6).toString('hex'),
@@ -1023,7 +1038,6 @@ async function startServer() {
     const bonus = validTeamCount >= 10 ? 150 : validTeamCount >= 3 ? 50 : 15;
     user.lastSalaryClaimDate = today;
     user.rechargeBalance = Number((user.rechargeBalance + bonus).toFixed(2));
-    user.withdrawalBalance = user.rechargeBalance;
     db.transactions[auth.userId].unshift({
       id: 'txn_' + crypto.randomBytes(6).toString('hex'),
       type: 'Daily Salary',
@@ -1056,7 +1070,6 @@ async function startServer() {
     }
     user.redeemedCodes.push(normalized);
     user.rechargeBalance = Number((user.rechargeBalance + gift.amount).toFixed(2));
-    user.withdrawalBalance = user.rechargeBalance;
     db.transactions[auth.userId].unshift({
       id: 'txn_' + crypto.randomBytes(6).toString('hex'),
       type: 'Gift Code',
@@ -1183,13 +1196,23 @@ async function startServer() {
           user.botCycleEndsAt = new Date(nowMs + 24 * 3600 * 1000).toISOString();
         }
       }
+    } else if (walletType === 'withdrawal') {
+      if (action === 'deduct') {
+        user.withdrawalBalance = Math.max(0, Number(((user.withdrawalBalance || 0) - num).toFixed(2)));
+        user.rechargeBalance = Math.max(0, Number((user.rechargeBalance - num).toFixed(2)));
+      } else {
+        user.withdrawalBalance = Number(((user.withdrawalBalance || 0) + num).toFixed(2));
+        user.rechargeBalance = Number((user.rechargeBalance + num).toFixed(2));
+      }
     } else {
       if (action === 'deduct') {
         user.rechargeBalance = Math.max(0, Number((user.rechargeBalance - num).toFixed(2)));
+        user.withdrawalBalance = Number(
+          Math.min(Number(user.withdrawalBalance || 0), user.rechargeBalance).toFixed(2)
+        );
       } else {
         user.rechargeBalance = Number((user.rechargeBalance + num).toFixed(2));
       }
-      user.withdrawalBalance = user.rechargeBalance;
     }
 
     db.transactions[user.id] = db.transactions[user.id] || [];
@@ -1200,7 +1223,13 @@ async function startServer() {
       status: 'Completed',
       note:
         reason?.trim() ||
-        `Admin ${action === 'deduct' ? 'deducted' : 'added'} ${walletType === 'bot' ? 'Bot Wallet' : 'Main Wallet'} balance`,
+        `Admin ${action === 'deduct' ? 'deducted' : 'added'} ${
+          walletType === 'bot'
+            ? 'Bot Wallet'
+            : walletType === 'withdrawal'
+            ? 'Withdraw Balance'
+            : 'Main Wallet'
+        } balance`,
       createdAt: new Date().toISOString(),
     });
 
@@ -1228,7 +1257,6 @@ async function startServer() {
     if (user) {
       const total = Number((dep.amount + dep.bonusAmount).toFixed(2));
       user.rechargeBalance = Number((user.rechargeBalance + total).toFixed(2));
-      user.withdrawalBalance = user.rechargeBalance;
       const txn = (db.transactions[user.id] || []).find((t) => t.id === dep.id);
       if (txn) {
         txn.status = 'Completed';
@@ -1244,7 +1272,6 @@ async function startServer() {
         if (!upline) break;
         const commission = Number((dep.amount * rates[lvl]).toFixed(2));
         upline.rechargeBalance = Number((upline.rechargeBalance + commission).toFixed(2));
-        upline.withdrawalBalance = upline.rechargeBalance;
         upline.invitedEarnings = Number((upline.invitedEarnings + commission).toFixed(2));
         const teamList = db.team[upline.id] || [];
         const memberEntry = teamList.find((m) => m.phone === user.phone);
@@ -1332,13 +1359,13 @@ async function startServer() {
     wd.status = 'Rejected';
     const user = db.users[wd.userId];
     if (user) {
+      user.withdrawalBalance = Number(((user.withdrawalBalance || 0) + wd.amount).toFixed(2));
       user.rechargeBalance = Number((user.rechargeBalance + wd.amount).toFixed(2));
-      user.withdrawalBalance = user.rechargeBalance;
     }
     const txn = (db.transactions[wd.userId] || []).find((t) => t.id === wd.id);
     if (txn) {
       txn.status = 'Rejected';
-      txn.note = `Withdrawal rejected & refunded to Main Wallet (${wd.method})`;
+      txn.note = `Withdrawal rejected & refunded to Withdraw Balance (${wd.method})`;
     }
     saveDatabase(db);
     broadcastSync('withdraw_rejected');

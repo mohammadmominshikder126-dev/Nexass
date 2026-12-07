@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   claimDailySalary,
-  claimRankReward,
   clearStoredToken,
   fetchAppConfig,
   fetchLiveActivityFeed,
@@ -68,7 +67,7 @@ export default function App() {
   const [subPage, setSubPage] = useState<SubPage>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [showTelegramPopup, setShowTelegramPopup] = useState(true);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ msg: string; tone?: 'default' | 'success' } | null>(null);
   const [authInitialMode, setAuthInitialMode] = useState<'login' | 'register'>('register');
 
   const searchParams = new URLSearchParams(window.location.search);
@@ -79,10 +78,10 @@ export default function App() {
     window.location.hash.startsWith('#/register') ||
     searchParams.get('mode') === 'register';
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
+  const showToast = useCallback((msg: string, tone: 'default' | 'success' = 'default') => {
+    setToast({ msg, tone });
     setTimeout(() => {
-      setToast((current) => (current === msg ? null : current));
+      setToast((current) => (current?.msg === msg ? null : current));
     }, 3500);
   }, []);
 
@@ -92,6 +91,31 @@ export default function App() {
       document.title = `${appConfig.siteName} — Automated Bot Earning Platform`;
     }
   }, [appConfig.siteName]);
+
+  // Block manual copying of page text/numbers/codes while allowing Copy buttons & inputs
+  useEffect(() => {
+    const isEditableTarget = (target: EventTarget | null) => {
+      const el = target as HTMLElement | null;
+      if (!el) return false;
+      const tag = el.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable;
+    };
+
+    const handleBlockCopy = (e: Event) => {
+      if (!isEditableTarget(e.target)) {
+        e.preventDefault();
+      }
+    };
+
+    document.addEventListener('copy', handleBlockCopy);
+    document.addEventListener('cut', handleBlockCopy);
+    document.addEventListener('contextmenu', handleBlockCopy);
+    return () => {
+      document.removeEventListener('copy', handleBlockCopy);
+      document.removeEventListener('cut', handleBlockCopy);
+      document.removeEventListener('contextmenu', handleBlockCopy);
+    };
+  }, []);
 
   const refreshLiveData = useCallback(async () => {
     try {
@@ -286,12 +310,19 @@ export default function App() {
     showToast('Deposit request submitted. Main Wallet will update after admin confirmation.');
   };
 
-  const handleWithdrawSubmit = async (payload: { amount: number; password: string }) => {
+  const handleWithdrawSubmit = async (payload: {
+    amount: number;
+    password: string;
+    method: 'bKash' | 'Nagad';
+  }) => {
     const next = await submitWithdraw(payload);
     setBundle(next);
     void refreshLiveData();
     setSubPage('records');
-    showToast(`Withdrawal request for BDT ${payload.amount.toLocaleString('en-US')} submitted.`);
+    showToast(
+      `Withdrawal request for BDT ${payload.amount.toLocaleString('en-US')} submitted.`,
+      'success'
+    );
   };
 
   const handleSaveBankCard = async (payload: {
@@ -301,19 +332,13 @@ export default function App() {
   }) => {
     const next = await saveBankCard(payload);
     setBundle(next);
-    showToast('Bank card saved successfully.');
+    showToast('Bank card setup successfully', 'success');
   };
 
   const handleClaimSalary = async () => {
     const next = await claimDailySalary();
     setBundle(next);
     showToast('Daily salary bonus added to your Main Wallet.');
-  };
-
-  const handleClaimRank = async (rankId: string) => {
-    const next = await claimRankReward(rankId);
-    setBundle(next);
-    showToast('Rank reward bonus added to your Main Wallet.');
   };
 
   const handleRedeemGift = async (code: string) => {
@@ -405,6 +430,8 @@ export default function App() {
             user={bundle.user}
             requirePassword={true}
             onBack={() => setSubPage(null)}
+            onOpenHistory={() => setSubPage('records')}
+            onRefreshBalance={handleRefreshBalance}
             onGoToBankCard={() => setSubPage('bank-card')}
             onSubmit={handleWithdrawSubmit}
           />
@@ -445,6 +472,7 @@ export default function App() {
           <HomeView
             banners={appConfig.heroBanners}
             liveFeed={liveFeed}
+            mainBalance={bundle.user.rechargeBalance}
             onOpenRecharge={() => setSubPage('recharge')}
             onOpenWithdraw={() => setSubPage('withdraw')}
             onOpenEarning={() => handleSelectTab('earning')}
@@ -459,13 +487,7 @@ export default function App() {
             onAutoSettleBot={handleAutoSettleBot}
           />
         ) : activeTab === 'bonus' ? (
-          <BonusView
-            user={bundle.user}
-            team={safeTeam}
-            onClaimRank={handleClaimRank}
-            onClaimSalary={handleClaimSalary}
-            onOpenTeam={() => setSubPage('team')}
-          />
+          <BonusView />
         ) : (
           <ProfileView
             user={bundle.user}
@@ -519,9 +541,13 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-white text-black text-xs sm:text-sm font-semibold shadow-2xl border border-zinc-200 max-w-[90vw] text-center"
+          className={`fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold shadow-2xl border max-w-[90vw] text-center ${
+            toast.tone === 'success'
+              ? 'bg-emerald-600 text-white border-emerald-500'
+              : 'bg-white text-black border-zinc-200'
+          }`}
         >
-          {toast}
+          {toast.msg}
         </div>
       )}
     </div>

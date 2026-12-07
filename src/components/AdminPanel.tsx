@@ -73,7 +73,7 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
     name: string;
     action: 'add' | 'deduct';
   } | null>(null);
-  const [adjustWallet, setAdjustWallet] = useState<'main' | 'bot'>('main');
+  const [adjustWallet, setAdjustWallet] = useState<'main' | 'withdrawal' | 'bot'>('main');
   const [adjustAmount, setAdjustAmount] = useState('');
   const [adjustReason, setAdjustReason] = useState('');
   const [adjustSaving, setAdjustSaving] = useState(false);
@@ -682,6 +682,10 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
                         <strong className="text-white font-mono">
                           BDT {u.rechargeBalance.toLocaleString('en-US')}
                         </strong>{' '}
+                        · Withdraw Balance:{' '}
+                        <strong className="text-emerald-400 font-mono">
+                          BDT {Number(u.withdrawalBalance || 0).toLocaleString('en-US')}
+                        </strong>{' '}
                         · Bot Wallet:{' '}
                         <strong className="text-sky-400 font-mono">
                           BDT {Number(u.botBalance || 0).toLocaleString('en-US')}
@@ -1189,10 +1193,11 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
             </div>
 
             <form onSubmit={handleAdjustSubmit} className="space-y-3">
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 {(
                   [
                     { id: 'main', label: 'Main Wallet' },
+                    { id: 'withdrawal', label: 'Withdraw' },
                     { id: 'bot', label: 'Bot Wallet' },
                   ] as const
                 ).map((w) => (

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowRight, BellRing, Bot, Clock, Sparkles, TrendingUp, Wallet } from 'lucide-react';
+import { ArrowLeftRight, ArrowRight, BellRing, Bot, Clock, Sparkles, Wallet } from 'lucide-react';
 import type { TransactionRecord, UserProfile } from '../types';
 
 interface EarningViewProps {
@@ -284,20 +284,20 @@ export function EarningView({
         </div>
       </section>
 
-      {/* Main Wallet -> Bot Wallet Transfer Form */}
-      <section className="rounded-2xl bg-[#101A30] border border-slate-800 p-5 space-y-4">
+      {/* Balance Transfer to Bot Account Form */}
+      <section className="rounded-2xl bg-[#101A30] border border-emerald-500/25 p-5 space-y-4">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#2563EB] to-[#0EA5E9] text-white flex items-center justify-center shrink-0">
-              <TrendingUp className="w-4 h-4" />
+          <div className="flex items-center gap-3">
+            <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-400 via-teal-500 to-sky-600 text-white flex items-center justify-center shadow-lg shadow-emerald-950/60 ring-2 ring-emerald-300/35 shrink-0">
+              <ArrowLeftRight className="w-5 h-5 stroke-[2.25]" />
             </span>
             <div>
-              <h2 className="font-display text-base font-bold text-white">
-                Transfer Main Wallet to Bot Wallet
+              <h2 className="font-display text-base sm:text-lg font-bold text-white">
+                Balance transfer to Bot account
               </h2>
               <p className="text-xs text-slate-400">
                 Available in Main Wallet:{' '}
-                <strong className="font-mono text-white">
+                <strong className="font-mono text-emerald-300">
                   BDT {mainBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                 </strong>
               </p>
@@ -366,7 +366,7 @@ export function EarningView({
           <button
             type="submit"
             disabled={submitting || isCycleActive || mainBalance < 1}
-            className="w-full min-h-[48px] rounded-full bg-gradient-to-r from-[#2563EB] to-[#0EA5E9] text-white font-semibold text-sm inline-flex items-center justify-center gap-2 hover:opacity-95 active:scale-[0.98] transition-all disabled:opacity-50"
+            className="w-full min-h-[48px] rounded-full bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/40 hover:opacity-95 active:scale-[0.98] transition-all disabled:opacity-50"
           >
             {isCycleActive ? (
               <>
@@ -374,10 +374,10 @@ export function EarningView({
                 Bot Mining Running · {clockParts.formatted} Remaining
               </>
             ) : submitting ? (
-              'Starting 24h Bot...'
+              'Transferring to Bot Account...'
             ) : (
               <>
-                <span>Start 24h Bot (Transfer to Bot Wallet)</span>
+                <span>Balance Transfer to Bot Account</span>
                 <ArrowRight className="w-4 h-4" />
               </>
             )}

@@ -6,6 +6,7 @@ import type { HeroBanner, LiveFeedItem } from '../types';
 interface HomeViewProps {
   banners?: HeroBanner[];
   liveFeed?: LiveFeedItem[];
+  mainBalance?: number;
   onOpenRecharge: () => void;
   onOpenWithdraw: () => void;
   onOpenEarning: () => void;
@@ -46,6 +47,7 @@ const INITIAL_MARKET_LIST: {
 export function HomeView({
   banners,
   liveFeed = [],
+  mainBalance = 0,
   onOpenRecharge,
   onOpenWithdraw,
   onOpenEarning,
@@ -125,7 +127,15 @@ export function HomeView({
           aria-hidden="true"
         />
 
-        <div className="relative z-10 px-5 sm:px-8 max-w-md">
+        {/* Main Wallet Balance in Banner Top Corner */}
+        <div className="absolute top-3 right-3 z-20 rounded-xl bg-[#081123]/80 backdrop-blur-md border border-white/15 px-3 py-1.5 text-right">
+          <p className="text-[10px] font-medium text-slate-300 leading-none">Main Wallet</p>
+          <p className="font-mono text-xs sm:text-sm font-extrabold text-white tabular-nums mt-1 leading-none">
+            BDT {Number(mainBalance || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+          </p>
+        </div>
+
+        <div className="relative z-10 px-5 sm:px-8 max-w-md pr-32 sm:pr-8 pt-3 sm:pt-0">
           <h1 className="font-display text-xl sm:text-3xl font-extrabold text-white leading-tight whitespace-pre-line [text-wrap:balance] drop-shadow">
             {currentSlide.title}
           </h1>
@@ -147,17 +157,17 @@ export function HomeView({
         </div>
       </section>
 
-      {/* 4 Quick Action Tiles */}
+      {/* Quick Action Tiles: Distinct Shapes & Colors */}
       <section aria-label="Quick actions" className="grid grid-cols-4 gap-2 sm:gap-4">
         <button
           type="button"
           onClick={onOpenRecharge}
-          className="min-h-[82px] sm:min-h-[96px] rounded-2xl bg-[#101A30] border border-slate-800 hover:border-sky-500/50 active:scale-[0.98] transition-all p-2.5 sm:p-3 flex flex-col items-center justify-center gap-2"
+          className="group min-h-[84px] sm:min-h-[98px] rounded-2xl bg-[#101A30] border border-slate-800 hover:border-emerald-400/60 active:scale-[0.98] transition-all p-2.5 sm:p-3 flex flex-col items-center justify-center gap-2"
         >
-          <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0EA5E9] to-[#2563EB] text-white flex items-center justify-center shadow-md shadow-sky-950/50">
+          <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white flex items-center justify-center shadow-lg shadow-emerald-950/60 border border-emerald-300/30 group-hover:scale-105 transition-transform">
             <Wallet className="w-5 h-5" />
           </span>
-          <span className="text-[11px] sm:text-xs font-medium text-slate-100 whitespace-nowrap">
+          <span className="text-[11px] sm:text-xs font-semibold text-emerald-200 whitespace-nowrap">
             Recharge
           </span>
         </button>
@@ -165,12 +175,12 @@ export function HomeView({
         <button
           type="button"
           onClick={onOpenWithdraw}
-          className="min-h-[82px] sm:min-h-[96px] rounded-2xl bg-[#101A30] border border-slate-800 hover:border-sky-500/50 active:scale-[0.98] transition-all p-2.5 sm:p-3 flex flex-col items-center justify-center gap-2"
+          className="group min-h-[84px] sm:min-h-[98px] rounded-2xl bg-[#101A30] border border-slate-800 hover:border-amber-400/60 active:scale-[0.98] transition-all p-2.5 sm:p-3 flex flex-col items-center justify-center gap-2"
         >
-          <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0EA5E9] to-[#2563EB] text-white flex items-center justify-center shadow-md shadow-sky-950/50">
+          <span className="w-11 h-11 rounded-full bg-gradient-to-br from-amber-400 to-orange-600 text-white flex items-center justify-center shadow-lg shadow-amber-950/60 border border-amber-300/30 group-hover:scale-105 transition-transform">
             <Banknote className="w-5 h-5" />
           </span>
-          <span className="text-[11px] sm:text-xs font-medium text-slate-100 whitespace-nowrap">
+          <span className="text-[11px] sm:text-xs font-semibold text-amber-200 whitespace-nowrap">
             Withdraw
           </span>
         </button>
@@ -178,12 +188,12 @@ export function HomeView({
         <button
           type="button"
           onClick={onOpenEarning}
-          className="min-h-[82px] sm:min-h-[96px] rounded-2xl bg-[#101A30] border border-slate-800 hover:border-sky-500/50 active:scale-[0.98] transition-all p-2.5 sm:p-3 flex flex-col items-center justify-center gap-2"
+          className="group min-h-[84px] sm:min-h-[98px] rounded-2xl bg-[#101A30] border border-slate-800 hover:border-violet-400/60 active:scale-[0.98] transition-all p-2.5 sm:p-3 flex flex-col items-center justify-center gap-2"
         >
-          <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#4F46E5] to-[#7C3AED] text-white flex items-center justify-center shadow-md shadow-indigo-950/50">
+          <span className="w-11 h-11 rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-950/60 border border-violet-300/30 group-hover:scale-105 transition-transform">
             <TrendingUp className="w-5 h-5" />
           </span>
-          <span className="text-[11px] sm:text-xs font-medium text-slate-100 whitespace-nowrap">
+          <span className="text-[11px] sm:text-xs font-semibold text-violet-200 whitespace-nowrap">
             Earning Bot
           </span>
         </button>
@@ -191,12 +201,12 @@ export function HomeView({
         <button
           type="button"
           onClick={onOpenSupport}
-          className="min-h-[82px] sm:min-h-[96px] rounded-2xl bg-[#101A30] border border-slate-800 hover:border-sky-500/50 active:scale-[0.98] transition-all p-2.5 sm:p-3 flex flex-col items-center justify-center gap-2"
+          className="group min-h-[84px] sm:min-h-[98px] rounded-2xl bg-[#101A30] border border-slate-800 hover:border-rose-400/60 active:scale-[0.98] transition-all p-2.5 sm:p-3 flex flex-col items-center justify-center gap-2"
         >
-          <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0EA5E9] to-[#2563EB] text-white flex items-center justify-center shadow-md shadow-sky-950/50">
+          <span className="w-11 h-11 rounded-2xl rounded-tr-md bg-gradient-to-br from-rose-500 to-pink-600 text-white flex items-center justify-center shadow-lg shadow-rose-950/60 border border-rose-300/30 group-hover:scale-105 transition-transform">
             <Headphones className="w-5 h-5" />
           </span>
-          <span className="text-[11px] sm:text-xs font-medium text-slate-100 text-center leading-tight">
+          <span className="text-[11px] sm:text-xs font-semibold text-rose-200 text-center leading-tight">
             Support
           </span>
         </button>
@@ -238,10 +248,10 @@ export function HomeView({
       >
         <div className="space-y-1.5 max-w-[62%]">
           <h2 className="font-display text-lg sm:text-2xl font-bold text-white leading-snug">
-            Invite a friends and get
+            Invite 5 friends and get
           </h2>
           <p className="font-mono text-xl sm:text-2xl font-extrabold text-emerald-400 tabular-nums">
-            $20
+            6 USDT
           </p>
           <p className="text-xs sm:text-sm text-slate-400 leading-relaxed pt-1">
             Share your invitation link and earn 10%, 5% &amp; 2% commissions directly in your Main Wallet.

@@ -12,6 +12,7 @@ import {
   PlusCircle,
   RefreshCw,
   Send,
+  ShieldCheck,
   ShoppingBag,
   Smartphone,
   Wallet,
@@ -75,7 +76,7 @@ export function RechargeView({
   onRefreshBalance,
   onSubmit,
 }: RechargeViewProps) {
-  const [step, setStep] = useState<'select' | 'cashier' | 'receipt'>('select');
+  const [step, setStep] = useState<'select' | 'loading' | 'cashier' | 'receipt'>('select');
   const [method, setMethod] = useState<GatewayMethodId>('bKash');
   const [channelId, setChannelId] = useState<string>('GOPAY-BK');
   const [amount, setAmount] = useState<number>(300);
@@ -133,6 +134,14 @@ export function RechargeView({
   };
 
   useEffect(() => {
+    if (step !== 'loading') return;
+    const timer = setTimeout(() => {
+      setStep('cashier');
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [step]);
+
+  useEffect(() => {
     if (step !== 'cashier') return;
     setCountdownSec(15 * 60);
     const timer = setInterval(() => {
@@ -165,7 +174,7 @@ export function RechargeView({
       return;
     }
     setStatusMessage(null);
-    setStep('cashier');
+    setStep('loading');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -216,7 +225,47 @@ export function RechargeView({
       : 'from-[#F15A22] to-[#DC2626]';
 
   // =========================================================================
-  // PAGE 2: SEPARATE CASHIER GATEWAY PAGE
+  // STEP 1.5: 2-SECOND REAL PAYMENT GATEWAY LOADING SCREEN
+  // =========================================================================
+  if (step === 'loading') {
+    return (
+      <div className="fixed inset-0 z-50 bg-[#081123] text-white flex flex-col items-center justify-center px-6">
+        <div className="w-full max-w-sm rounded-3xl bg-[#101A30] border border-slate-800 p-7 text-center space-y-5 shadow-2xl">
+          <div className="relative w-20 h-20 mx-auto flex items-center justify-center">
+            <div className="absolute inset-0 rounded-full border-4 border-slate-800 border-t-emerald-400 border-r-sky-400 animate-spin" />
+            <span className="w-12 h-12 rounded-full bg-white overflow-hidden flex items-center justify-center p-1.5">
+              {method === 'bKash' ? (
+                <img src={BKASH_LOGO} alt="bKash" className="w-full h-full object-cover rounded-full" />
+              ) : (
+                <img src={NAGAD_LOGO} alt="Nagad" className="w-full h-full object-contain rounded-full" />
+              )}
+            </span>
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="font-display text-sm font-extrabold tracking-wider text-emerald-400">
+              GOPAY CASHIER
+            </p>
+            <h2 className="font-display text-lg font-bold text-white">
+              Opening Secure Payment Gateway...
+            </h2>
+            <p className="text-xs text-slate-400">
+              Connecting to {method} ({selectedChannel.label}) · BDT{' '}
+              {amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+            </p>
+          </div>
+
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
+            <ShieldCheck className="w-4 h-4 text-emerald-400" />
+            <span>Verified Checkout Session</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // PAGE 2: FULL-SCREEN GOPAY CASHIER GATEWAY PAGE
   // =========================================================================
   if (step === 'cashier') {
     const cashierHeaderBg = method === 'bKash' ? 'bg-[#E2136E]' : 'bg-[#F15A22]';
@@ -243,8 +292,8 @@ export function RechargeView({
     ];
 
     return (
-      <div className="max-w-lg mx-auto">
-        <div className="bg-white text-slate-900 rounded-3xl border border-slate-200 overflow-hidden shadow-xl">
+      <div className="fixed inset-0 z-50 overflow-y-auto bg-[#F4F6F9] text-slate-900">
+        <div className="max-w-lg mx-auto min-h-full bg-white sm:my-4 sm:min-h-0 sm:rounded-3xl sm:border sm:border-slate-200 overflow-hidden sm:shadow-xl">
           {/* Top Status Refresh Row */}
           <div className="px-4 py-3 bg-[#F4F6F9] border-b border-slate-200 flex items-center justify-between gap-3">
             <button
@@ -270,7 +319,7 @@ export function RechargeView({
             </div>
           )}
 
-          {/* Distinct Colored Header Banner */}
+          {/* GOPAY CASHIER Colored Header Banner */}
           <div className={`${cashierHeaderBg} text-white px-5 py-4 flex items-center justify-between gap-4`}>
             <div>
               <p className="font-mono text-xl sm:text-2xl font-extrabold tabular-nums">
@@ -283,9 +332,9 @@ export function RechargeView({
             <div className="text-right shrink-0">
               <div className="inline-flex items-center gap-1.5">
                 <span className={`px-2 py-0.5 rounded bg-white ${cashierAccentText} font-display text-xs font-extrabold`}>
-                  PAYMENT
+                  GOPAY
                 </span>
-                <span className="font-display text-sm font-medium tracking-wider">CASHIER</span>
+                <span className="font-display text-sm font-semibold tracking-wider">CASHIER</span>
               </div>
               <p className="font-mono text-xs text-white/90 tabular-nums mt-1">
                 {formatTimer(countdownSec)}
@@ -459,59 +508,63 @@ export function RechargeView({
   }
 
   // =========================================================================
-  // STEP 3: PENDING ADMIN CONFIRMATION RECEIPT
+  // STEP 3: FULL-SCREEN DEPOSIT CONFIRMATION WITH GREEN CHECKMARK LOGO
   // =========================================================================
   if (step === 'receipt') {
     return (
-      <div className="max-w-lg mx-auto">
-        <div className="bg-white text-slate-900 rounded-3xl border border-slate-200 p-6 space-y-5 text-center">
-          <div className={`w-14 h-14 rounded-full bg-gradient-to-r ${themeGradient} text-white flex items-center justify-center mx-auto`}>
-            <Check className="w-7 h-7" />
+      <div className="fixed inset-0 z-50 overflow-y-auto bg-white text-slate-900 flex flex-col items-center justify-center px-5 py-8">
+        <div className="w-full max-w-md space-y-6 text-center">
+          {/* Large Green Checkmark (Tick Mark) Logo */}
+          <div className="w-24 h-24 rounded-full bg-emerald-500 text-white flex items-center justify-center mx-auto shadow-xl shadow-emerald-500/35 ring-8 ring-emerald-100">
+            <Check className="w-12 h-12 stroke-[3]" />
           </div>
-          <div>
-            <h1 className="font-display text-xl font-bold">Deposit Request Submitted</h1>
-            <p className="text-xs text-slate-500 mt-1">
-              Your deposit request has been received. Your Main Wallet balance will be credited once verified by admin.
+
+          <div className="space-y-1.5">
+            <h1 className="font-display text-2xl font-extrabold text-slate-950">
+              Deposit Request Submitted
+            </h1>
+            <p className="text-sm text-slate-600">
+              Your payment details have been received. Main Wallet will update automatically once verified.
             </p>
           </div>
 
-          <dl className="rounded-2xl bg-slate-100 p-4 space-y-2 text-xs sm:text-sm text-left">
-            <div className="flex justify-between">
+          <dl className="rounded-2xl bg-slate-50 border border-slate-200 p-4 sm:p-5 space-y-3 text-sm text-left">
+            <div className="flex justify-between gap-3">
               <dt className="text-slate-500">Method &amp; Channel</dt>
-              <dd className="font-semibold text-slate-950">
+              <dd className="font-semibold text-slate-950 text-right">
                 {method} · {selectedChannel.label}
               </dd>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-3">
               <dt className="text-slate-500">Amount</dt>
-              <dd className="font-mono font-bold text-slate-950 tabular-nums">
+              <dd className="font-mono font-bold text-emerald-600 tabular-nums">
                 BDT {amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
               </dd>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-3">
               <dt className="text-slate-500">TrxID</dt>
               <dd className="font-mono font-semibold text-slate-950">{receiptTxId}</dd>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-3">
               <dt className="text-slate-500">Status</dt>
-              <dd className="font-semibold text-amber-600">Pending Admin Review</dd>
+              <dd className="font-semibold text-emerald-600">Pending Verification</dd>
             </div>
           </dl>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 pt-2">
             <button
               type="button"
               onClick={onOpenHistory}
-              className="min-h-[46px] rounded-xl border border-slate-300 text-slate-900 text-xs sm:text-sm font-semibold hover:bg-slate-100"
+              className="min-h-[48px] rounded-xl border border-slate-300 text-slate-900 text-sm font-semibold hover:bg-slate-100"
             >
               Deposit History
             </button>
             <button
               type="button"
               onClick={onBack}
-              className={`min-h-[46px] rounded-xl bg-gradient-to-r ${themeGradient} text-white text-xs sm:text-sm font-semibold hover:opacity-95`}
+              className="min-h-[48px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-md shadow-emerald-600/25 transition-colors"
             >
-              Done
+              Back to Home
             </button>
           </div>
         </div>
@@ -520,13 +573,13 @@ export function RechargeView({
   }
 
   // =========================================================================
-  // PAGE 1: DEPOSIT METHOD & CHANNEL SELECTION
+  // PAGE 1: FULL-SCREEN DEPOSIT METHOD & CHANNEL SELECTION
   // =========================================================================
   return (
-    <div className="max-w-lg mx-auto pb-20 sm:pb-6">
-      <div className="bg-[#F4F6F9] text-slate-900 rounded-3xl border border-slate-200 overflow-hidden shadow-xl">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-[#F4F6F9] text-slate-900">
+      <div className="max-w-lg mx-auto min-h-full flex flex-col justify-between bg-[#F4F6F9] sm:my-4 sm:min-h-0 sm:rounded-3xl sm:border sm:border-slate-200 overflow-hidden sm:shadow-xl">
         {/* Top Header */}
-        <div className="bg-white px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
+        <div className="bg-white px-4 py-3.5 border-b border-slate-100 flex items-center justify-between sticky top-0 z-10">
           <button
             type="button"
             onClick={onBack}
@@ -545,7 +598,7 @@ export function RechargeView({
           </button>
         </div>
 
-        <div className="p-4 space-y-4">
+        <div className="p-4 space-y-4 flex-1">
           {/* Dynamic Color Balance Banner */}
           <div className={`relative rounded-2xl bg-gradient-to-r ${themeGradient} text-white p-5 overflow-hidden shadow-md`}>
             <div className="flex items-center gap-2 text-xs font-medium text-white/95 mb-2">
@@ -698,7 +751,7 @@ export function RechargeView({
         </div>
 
         {/* Sticky Bottom Deposit Summary Bar */}
-        <div className="bg-white border-t border-slate-200 px-4 py-3.5 flex items-center justify-between gap-3">
+        <div className="bg-white border-t border-slate-200 px-4 py-3.5 flex items-center justify-between gap-3 sticky bottom-0 z-10">
           <div className="min-w-0">
             <p className="text-xs text-slate-500 truncate">Method · {method} (Send Money)</p>
             <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">
@@ -722,44 +775,86 @@ interface WithdrawViewProps {
   user: UserProfile;
   requirePassword?: boolean;
   onBack: () => void;
+  onOpenHistory: () => void;
+  onRefreshBalance: () => Promise<void>;
   onGoToBankCard: () => void;
-  onSubmit: (payload: { amount: number; password: string }) => Promise<void>;
+  onSubmit: (payload: {
+    amount: number;
+    password: string;
+    method: 'bKash' | 'Nagad';
+  }) => Promise<void>;
 }
+
+const WITHDRAW_PRESETS = [200, 500, 1000, 2000, 5000, 10000];
 
 export function WithdrawView({
   user,
   requirePassword = true,
   onBack,
+  onOpenHistory,
+  onRefreshBalance,
   onGoToBankCard,
   onSubmit,
 }: WithdrawViewProps) {
+  const savedMethod: GatewayMethodId = user.bankName === 'Nagad' ? 'Nagad' : 'bKash';
+  const [selectedMethod, setSelectedMethod] = useState<GatewayMethodId>(savedMethod);
   const [amount, setAmount] = useState<string>('');
   const [password, setPassword] = useState<string>('');
+  const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    setSelectedMethod(user.bankName === 'Nagad' ? 'Nagad' : 'bKash');
+  }, [user.bankName]);
+
   const hasBankCard = Boolean(user.bankCardVerified && user.bankAccountNumber);
+  const withdrawBalance = Number(user.withdrawalBalance || 0);
   const mainBalance = Number(user.rechargeBalance || 0);
+
+  const themeGradient =
+    selectedMethod === 'bKash'
+      ? 'from-[#E2136E] to-[#B80D58]'
+      : 'from-[#F15A22] to-[#DC2626]';
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await onRefreshBalance();
+    } finally {
+      setTimeout(() => setRefreshing(false), 450);
+    }
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (!hasBankCard) {
+      setError('Please complete your bank card setup first.');
+      return;
+    }
     const numAmount = Number(amount);
     if (!Number.isFinite(numAmount) || numAmount < 200) {
       setError('Minimum withdrawal amount is 200 BDT.');
       return;
     }
-    if (numAmount > mainBalance) {
-      setError('Insufficient Main Wallet balance.');
+    if (numAmount > withdrawBalance) {
+      setError(
+        'Insufficient Withdraw Balance. Deposit balance cannot be withdrawn — only 24h Bot profit is added to Withdraw Balance.'
+      );
       return;
     }
     if (requirePassword && !password.trim()) {
-      setError('Please enter your login password.');
+      setError('Please enter your account password.');
       return;
     }
     setLoading(true);
     try {
-      await onSubmit({ amount: numAmount, password: requirePassword ? password : '' });
+      await onSubmit({
+        amount: numAmount,
+        password: requirePassword ? password : '',
+        method: selectedMethod,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Withdrawal submission failed.');
     } finally {
@@ -768,60 +863,183 @@ export function WithdrawView({
   };
 
   return (
-    <div className="max-w-lg mx-auto">
-      <div className="bg-white text-slate-900 rounded-3xl border border-slate-200 overflow-hidden shadow-xl">
-        <div className="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-[#F4F6F9] text-slate-900">
+      <div className="max-w-lg mx-auto min-h-full flex flex-col justify-between bg-[#F4F6F9] sm:my-4 sm:min-h-0 sm:rounded-3xl sm:border sm:border-slate-200 overflow-hidden sm:shadow-xl">
+        {/* Top Sticky Header */}
+        <div className="bg-white px-4 py-3.5 border-b border-slate-100 flex items-center justify-between sticky top-0 z-10">
           <button
             type="button"
             onClick={onBack}
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full hover:bg-slate-100 text-slate-900"
+            className="min-h-[40px] min-w-[40px] -ml-1 flex items-center justify-center rounded-full hover:bg-slate-100 text-slate-800"
             aria-label="Back"
           >
-            <ArrowLeft className="w-5 h-5" />
+            <ChevronLeft className="w-5 h-5" />
           </button>
-          <h1 className="font-display text-base sm:text-lg font-bold">Withdraw</h1>
-          <span className="w-10" />
+          <h1 className="font-display text-base sm:text-lg font-bold text-slate-900">Withdraw</h1>
+          <button
+            type="button"
+            onClick={onOpenHistory}
+            className="text-xs font-medium text-slate-600 hover:text-slate-950 whitespace-nowrap"
+          >
+            Withdraw History
+          </button>
         </div>
 
-        <div className="p-5 space-y-4">
-          <div className="rounded-2xl bg-gradient-to-r from-[#0B1325] to-[#1E3A8A] text-white p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-sky-200">Main Wallet Balance</p>
-              <p className="font-mono text-xl font-bold tabular-nums">
-                BDT {mainBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-              </p>
+        <form onSubmit={handleSubmit} className="p-4 space-y-4 flex-1">
+          {/* Dynamic Color Withdraw Balance Banner */}
+          <div
+            className={`relative rounded-2xl bg-gradient-to-r ${themeGradient} text-white p-5 overflow-hidden shadow-md`}
+          >
+            <div className="flex items-center justify-between gap-2 text-xs font-medium text-white/95 mb-2">
+              <span className="inline-flex items-center gap-2">
+                <Wallet className="w-4 h-4 text-amber-300" />
+                <span>Withdraw Balance (Bot 24h Profit)</span>
+              </span>
+              {hasBankCard && withdrawBalance >= 200 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAmount(String(Math.floor(withdrawBalance)));
+                    setError(null);
+                  }}
+                  className="px-3 py-1 rounded-full bg-white text-slate-950 text-[11px] font-bold"
+                >
+                  Max
+                </button>
+              )}
             </div>
-            {hasBankCard && (
+
+            <div className="flex items-center gap-3">
+              <p className="font-mono text-2xl sm:text-3xl font-bold tabular-nums">
+                BDT {withdrawBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+              </p>
               <button
                 type="button"
-                onClick={() => setAmount(String(Math.floor(mainBalance)))}
-                className="min-h-[34px] px-3 rounded-full bg-white text-slate-950 text-xs font-bold"
+                onClick={handleRefresh}
+                aria-label="Refresh balance"
+                className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors"
               >
-                Max
+                <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
               </button>
-            )}
+            </div>
+
+            <div className="mt-4 pt-3 border-t border-white/20 space-y-1 text-[11px] text-white/90">
+              <div className="flex items-center justify-between gap-2">
+                <span>Main Wallet (Deposit · Non-withdrawable)</span>
+                <span className="font-mono font-bold tabular-nums">
+                  BDT {mainBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+              <p className="text-white/80">
+                Only profit from completed 24h Bot cycles is added to Withdraw Balance.
+              </p>
+            </div>
           </div>
 
-          {!hasBankCard ? (
-            <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 space-y-3 text-center">
-              <p className="text-xs sm:text-sm font-semibold text-amber-800">
-                Please complete your bank card setup before withdrawing funds.
-              </p>
-              <button
-                type="button"
-                onClick={onGoToBankCard}
-                className="w-full min-h-[44px] rounded-full bg-gradient-to-r from-[#2563EB] to-[#0EA5E9] text-white text-xs font-semibold"
-              >
-                Setup Bank Card
-              </button>
+          {/* Payment Method Logo Cards (bKash & Nagad) */}
+          <div className="bg-white rounded-2xl border border-slate-100 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-bold text-slate-900">Select Withdraw Method</span>
+              {hasBankCard && (
+                <button
+                  type="button"
+                  onClick={onGoToBankCard}
+                  className="text-xs font-semibold text-blue-600 hover:underline"
+                >
+                  Setup / Change Card
+                </button>
+              )}
             </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="rounded-2xl bg-slate-100 border border-slate-200 p-3.5 flex items-center justify-between gap-3">
-                <div className="text-xs space-y-0.5">
-                  <p className="text-slate-500">Linked Payout Account · {user.bankName}</p>
-                  <p className="font-mono font-bold text-slate-900">{user.bankAccountNumber}</p>
-                  <p className="text-slate-600">{user.bankHolderName}</p>
+
+            <div className="grid grid-cols-2 gap-3">
+              {(
+                [
+                  { id: 'bKash', title: 'bKash', activeClass: 'from-[#E2136E] to-[#B80D58]' },
+                  { id: 'Nagad', title: 'Nagad', activeClass: 'from-[#F15A22] to-[#DC2626]' },
+                ] as const
+              ).map((item) => {
+                const active = selectedMethod === item.id;
+                const isLinked = hasBankCard && savedMethod === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedMethod(item.id);
+                      setError(null);
+                    }}
+                    className={`relative rounded-2xl p-3 flex flex-col items-center justify-center gap-1.5 border transition-all min-h-[96px] ${
+                      active
+                        ? `bg-gradient-to-br ${item.activeClass} text-white border-transparent shadow-md`
+                        : 'bg-[#F7F8FA] text-slate-700 border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    {active && (
+                      <span className="absolute top-2 right-2 w-5 h-5 rounded-full bg-white text-emerald-600 flex items-center justify-center shadow-xs">
+                        <Check className="w-3.5 h-3.5 stroke-[3]" />
+                      </span>
+                    )}
+                    <span className="w-12 h-12 rounded-xl overflow-hidden bg-white flex items-center justify-center shadow-xs p-1">
+                      {item.id === 'Nagad' ? (
+                        <img src={NAGAD_LOGO} alt="Nagad" className="w-full h-full object-contain" />
+                      ) : (
+                        <img
+                          src={BKASH_LOGO}
+                          alt="bKash"
+                          className="w-full h-full object-cover rounded-lg"
+                        />
+                      )}
+                    </span>
+                    <span className="text-xs font-bold whitespace-nowrap">{item.title}</span>
+                    {isLinked && (
+                      <span
+                        className={`text-[10px] font-mono ${
+                          active ? 'text-white/90' : 'text-emerald-600 font-semibold'
+                        }`}
+                      >
+                        Linked Card
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {!hasBankCard ? (
+              <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5 space-y-2.5 text-center">
+                <p className="text-xs font-semibold text-amber-900">
+                  Please setup your bKash or Nagad number in Bank Card Setup before withdrawing.
+                </p>
+                <button
+                  type="button"
+                  onClick={onGoToBankCard}
+                  className={`w-full min-h-[42px] rounded-xl bg-gradient-to-r ${themeGradient} text-white text-xs font-bold`}
+                >
+                  Go to Bank Card Setup
+                </button>
+              </div>
+            ) : (
+              <div className="rounded-xl bg-[#F7F8FA] border border-slate-200 px-3.5 py-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-10 h-10 rounded-xl bg-white border border-slate-200 overflow-hidden flex items-center justify-center p-1 shrink-0">
+                    {selectedMethod === 'Nagad' ? (
+                      <img src={NAGAD_LOGO} alt="Nagad" className="w-full h-full object-contain" />
+                    ) : (
+                      <img
+                        src={BKASH_LOGO}
+                        alt="bKash"
+                        className="w-full h-full object-cover rounded-lg"
+                      />
+                    )}
+                  </span>
+                  <div className="min-w-0 text-xs">
+                    <p className="text-slate-500 truncate">
+                      {selectedMethod} Payout Account · {user.bankHolderName || user.fullName}
+                    </p>
+                    <p className="font-mono text-sm font-bold text-slate-900 truncate">
+                      {user.bankAccountNumber}
+                    </p>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -831,44 +1049,110 @@ export function WithdrawView({
                   Change
                 </button>
               </div>
+            )}
+          </div>
 
-              {error && (
-                <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
-                  {error}
+          {hasBankCard && (
+            <>
+              {/* Amount Presets & Input */}
+              <div className="bg-white rounded-2xl border border-slate-100 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-bold text-slate-900">Withdraw Amount</span>
+                  <span className="text-[11px] font-mono text-slate-500">Min: BDT 200</span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  {WITHDRAW_PRESETS.map((preset) => {
+                    const active = Number(amount) === preset;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => {
+                          setAmount(String(preset));
+                          setError(null);
+                        }}
+                        className={`min-h-[38px] rounded-xl font-mono text-xs font-semibold tabular-nums transition-all ${
+                          active
+                            ? `bg-gradient-to-r ${themeGradient} text-white`
+                            : 'bg-[#F7F8FA] text-slate-700 hover:bg-slate-200'
+                        }`}
+                      >
+                        {preset >= 1000 ? `${preset / 1000}K` : preset} BDT
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="relative flex items-center">
+                  <span className="absolute left-3.5 font-mono text-xs font-bold text-slate-700">
+                    BDT
+                  </span>
+                  <input
+                    type="number"
+                    min={200}
+                    required
+                    value={amount}
+                    onChange={(e) => {
+                      setAmount(e.target.value);
+                      setError(null);
+                    }}
+                    placeholder="Enter amount (Min 200 BDT)"
+                    className="w-full min-h-[46px] pl-12 pr-4 rounded-xl border border-slate-200 bg-[#F7F8FA] font-mono text-sm font-bold text-slate-900 tabular-nums focus:outline-none focus:border-slate-900"
+                  />
+                </div>
+              </div>
+
+              {/* Account Password Card */}
+              {requirePassword && (
+                <div className="bg-white rounded-2xl border border-slate-100 p-4 space-y-2">
+                  <label htmlFor="wd-password" className="block text-sm font-bold text-slate-900">
+                    Account Password
+                  </label>
+                  <input
+                    id="wd-password"
+                    type="password"
+                    required
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      setError(null);
+                    }}
+                    placeholder="Enter your account password to confirm"
+                    className="w-full min-h-[46px] px-4 rounded-xl border border-slate-200 bg-[#F7F8FA] text-sm text-slate-900 focus:outline-none focus:border-slate-900"
+                  />
                 </div>
               )}
+            </>
+          )}
 
-              <input
-                type="number"
-                min={200}
-                required
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="Enter amount (Minimum 200 BDT)"
-                className="w-full min-h-[46px] px-4 rounded-full border border-slate-300 bg-white font-mono text-sm text-slate-900 tabular-nums focus:outline-none focus:border-blue-600"
-              />
+          {error && (
+            <div
+              role="alert"
+              className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium"
+            >
+              {error}
+            </div>
+          )}
 
-              {requirePassword && (
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your login password"
-                  className="w-full min-h-[46px] px-4 rounded-full border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:border-blue-600"
-                />
-              )}
-
+          {hasBankCard && (
+            <div className="bg-white border-t border-slate-200 -mx-4 px-4 py-3.5 flex items-center justify-between gap-3 sticky bottom-0 z-10">
+              <div className="min-w-0">
+                <p className="text-xs text-slate-500 truncate">Method · {selectedMethod}</p>
+                <p className="text-xs sm:text-sm font-mono font-bold text-slate-900 truncate">
+                  {user.bankAccountNumber}
+                </p>
+              </div>
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full min-h-[48px] rounded-full bg-gradient-to-r from-[#2563EB] to-[#0EA5E9] text-white font-semibold text-sm hover:opacity-95 active:scale-[0.98] transition-all"
+                className={`min-h-[44px] px-5 py-2.5 rounded-xl bg-gradient-to-r ${themeGradient} text-white font-semibold text-xs sm:text-sm hover:opacity-95 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 shadow-md disabled:opacity-50`}
               >
                 {loading ? 'Submitting...' : 'Confirm Withdrawal'}
               </button>
-            </form>
+            </div>
           )}
-        </div>
+        </form>
       </div>
     </div>
   );

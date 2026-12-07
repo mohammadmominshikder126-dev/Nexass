@@ -21,6 +21,7 @@ const DEMO_CHANNEL_NAME = 'nexas_demo_sync';
 
 interface StoredDemoUser extends UserProfile {
   password: string;
+  withdrawPolicyV2?: boolean;
 }
 
 interface DemoDb {
@@ -107,15 +108,20 @@ function loadDemoDb(): DemoDb {
       const mainBal = legacyUnfolded
         ? Number(((u.rechargeBalance || 0) + (u.withdrawalBalance || 0)).toFixed(2))
         : Number((u.rechargeBalance || 0).toFixed(2));
+      const totalBotProfit = Number((u.totalBotProfit ?? 0).toFixed(2));
+      const migratedWithdrawBal = u.withdrawPolicyV2
+        ? Number(Math.max(0, Math.min(mainBal, u.withdrawalBalance ?? 0)).toFixed(2))
+        : Number(Math.min(mainBal, totalBotProfit).toFixed(2));
       migratedUsers[id] = {
         ...u,
         rechargeBalance: mainBal,
-        withdrawalBalance: mainBal,
+        withdrawalBalance: migratedWithdrawBal,
+        withdrawPolicyV2: true,
         botBalance: Number((u.botBalance ?? 0).toFixed(2)),
         botCycleStartedAt: u.botCycleStartedAt ?? null,
         botCycleEndsAt: u.botCycleEndsAt ?? null,
         lastBotProfit: Number((u.lastBotProfit ?? 0).toFixed(2)),
-        totalBotProfit: Number((u.totalBotProfit ?? 0).toFixed(2)),
+        totalBotProfit,
         claimedRanks: Array.isArray(u.claimedRanks) ? u.claimedRanks : [],
       };
     }
@@ -184,7 +190,7 @@ export function subscribeDemoSync(callback: () => void): () => void {
 }
 
 function toPublicUser(u: StoredDemoUser): UserProfile {
-  const { password: _, ...rest } = u;
+  const { password: _, withdrawPolicyV2: __, ...rest } = u;
   return rest;
 }
 
@@ -203,7 +209,7 @@ function settleDemoBotIfDue(db: DemoDb, userId: string): boolean {
   const payout = Number((principal * 2).toFixed(2));
 
   user.rechargeBalance = Number((user.rechargeBalance + payout).toFixed(2));
-  user.withdrawalBalance = user.rechargeBalance;
+  user.withdrawalBalance = Number(((user.withdrawalBalance || 0) + profit).toFixed(2));
   user.botBalance = 0;
   user.botCycleStartedAt = null;
   user.botCycleEndsAt = null;
@@ -216,7 +222,7 @@ function settleDemoBotIfDue(db: DemoDb, userId: string): boolean {
     type: 'Bot Profit',
     amount: payout,
     status: 'Completed',
-    note: `24h Bot cycle completed: BDT ${principal.toLocaleString('en-US')} doubled to BDT ${payout.toLocaleString('en-US')} (+BDT ${profit.toLocaleString('en-US')} profit) added to Main Wallet`,
+    note: `24h Bot cycle completed: BDT ${principal.toLocaleString('en-US')} doubled to BDT ${payout.toLocaleString('en-US')} (+BDT ${profit.toLocaleString('en-US')} profit added to Withdraw Balance)`,
     createdAt: new Date().toISOString(),
   });
   return true;
@@ -312,7 +318,8 @@ export function demoRegister(payload: {
     referralCode: newCode,
     referredBy: referrer?.id,
     rechargeBalance: regBonus,
-    withdrawalBalance: regBonus,
+    withdrawalBalance: 0,
+    withdrawPolicyV2: true,
     botBalance: 0,
     botCycleStartedAt: null,
     botCycleEndsAt: null,
@@ -448,7 +455,7 @@ export function demoSubmitRecharge(
 
 export function demoSubmitWithdraw(
   token: string | null,
-  payload: { amount: number; password: string }
+  payload: { amount: number; password: string; method?: 'bKash' | 'Nagad' }
 ): UserAccountBundle {
   const { db, userId, token: validToken } = requireDemoUser(token);
   settleDemoBotIfDue(db, userId);
@@ -462,15 +469,23 @@ export function demoSubmitWithdraw(
   if (!Number.isFinite(numericAmount) || numericAmount < 200) {
     throw new Error('Minimum withdrawal amount is 200 BDT.');
   }
-  if (numericAmount > user.rechargeBalance) {
-    throw new Error('Insufficient Main Wallet balance.');
+  const availableWithdraw = Number(user.withdrawalBalance || 0);
+  if (numericAmount > availableWithdraw) {
+    throw new Error(
+      'Insufficient Withdraw Balance. Deposit balance cannot be withdrawn — only 24h Bot profit is added to Withdraw Balance.'
+    );
   }
   if (!payload.password || user.password !== payload.password) {
     throw new Error('Incorrect account password.');
   }
 
-  user.rechargeBalance = Number((user.rechargeBalance - numericAmount).toFixed(2));
-  user.withdrawalBalance = user.rechargeBalance;
+  const chosenMethod: PayoutMethod =
+    payload.method === 'bKash' || payload.method === 'Nagad'
+      ? payload.method
+      : user.payoutMethod || 'bKash';
+
+  user.withdrawalBalance = Number((availableWithdraw - numericAmount).toFixed(2));
+  user.rechargeBalance = Math.max(0, Number((user.rechargeBalance - numericAmount).toFixed(2)));
   const wdId = randomId('wd');
   const createdAt = new Date().toISOString();
 
@@ -480,10 +495,10 @@ export function demoSubmitWithdraw(
     userPhone: user.phone,
     userName: user.fullName,
     amount: numericAmount,
-    method: user.payoutMethod,
+    method: chosenMethod,
     accountNumber: user.bankAccountNumber,
-    bankHolderName: user.bankHolderName,
-    bankName: user.bankName,
+    bankHolderName: user.bankHolderName || user.fullName,
+    bankName: chosenMethod,
     status: 'Processing',
     createdAt,
   });
@@ -492,10 +507,10 @@ export function demoSubmitWithdraw(
     id: wdId,
     type: 'Withdraw',
     amount: numericAmount,
-    method: user.payoutMethod,
+    method: chosenMethod,
     accountRef: user.bankAccountNumber,
     status: 'Processing',
-    note: `Withdrawal request to ${user.bankName} (${user.bankAccountNumber})`,
+    note: `Withdrawal request to ${chosenMethod} (${user.bankAccountNumber})`,
     createdAt,
   });
 
@@ -525,7 +540,9 @@ export function demoTransferToBot(token: string | null, amount: number): UserAcc
   const endsMs = startedMs + 24 * 3600 * 1000;
 
   user.rechargeBalance = Number((user.rechargeBalance - cleanAmount).toFixed(2));
-  user.withdrawalBalance = user.rechargeBalance;
+  user.withdrawalBalance = Number(
+    Math.min(Number(user.withdrawalBalance || 0), user.rechargeBalance).toFixed(2)
+  );
   user.botBalance = cleanAmount;
   user.botCycleStartedAt = new Date(startedMs).toISOString();
   user.botCycleEndsAt = new Date(endsMs).toISOString();
@@ -576,7 +593,6 @@ export function demoClaimRankReward(token: string | null, rankId: string): UserA
 
   user.claimedRanks.push(rank.id);
   user.rechargeBalance = Number((user.rechargeBalance + rank.bonus).toFixed(2));
-  user.withdrawalBalance = user.rechargeBalance;
   db.transactions[userId] = db.transactions[userId] || [];
   db.transactions[userId].unshift({
     id: randomId('txn_rnk'),
@@ -596,11 +612,11 @@ export function demoSaveBankCard(
   payload: { bankHolderName: string; bankName: PayoutMethod; bankAccountNumber: string }
 ): UserAccountBundle {
   const { db, userId, token: validToken } = requireDemoUser(token);
-  if (!payload.bankHolderName?.trim() || !payload.bankName || !payload.bankAccountNumber?.trim()) {
-    throw new Error('Please provide account holder name, payment method, and account number.');
+  if (!payload.bankName || !payload.bankAccountNumber?.trim()) {
+    throw new Error('Please select bKash or Nagad and enter your account number.');
   }
   const user = db.users[userId];
-  user.bankHolderName = payload.bankHolderName.trim();
+  user.bankHolderName = payload.bankHolderName?.trim() || user.fullName || 'Nexas Member';
   user.bankName = payload.bankName;
   user.payoutMethod = payload.bankName;
   user.bankAccountNumber = payload.bankAccountNumber.trim();
@@ -627,7 +643,6 @@ export function demoBuyVipPlan(token: string | null, planId: string): UserAccoun
   }
 
   user.rechargeBalance = Number((user.rechargeBalance - plan.price).toFixed(2));
-  user.withdrawalBalance = user.rechargeBalance;
   const nowIso = new Date().toISOString();
 
   db.products[userId].unshift({
@@ -688,7 +703,6 @@ export function demoClaimProductIncome(token: string | null, productId: string):
 
   const user = db.users[userId];
   user.rechargeBalance = Number((user.rechargeBalance + product.dailyIncome).toFixed(2));
-  user.withdrawalBalance = user.rechargeBalance;
 
   db.transactions[userId].unshift({
     id: randomId('txn'),
@@ -714,7 +728,6 @@ export function demoClaimDailySalary(token: string | null): UserAccountBundle {
   const bonus = validTeamCount >= 10 ? 150 : validTeamCount >= 3 ? 50 : 15;
   user.lastSalaryClaimDate = today;
   user.rechargeBalance = Number((user.rechargeBalance + bonus).toFixed(2));
-  user.withdrawalBalance = user.rechargeBalance;
 
   db.transactions[userId].unshift({
     id: randomId('txn'),
@@ -742,7 +755,6 @@ export function demoRedeemGiftCode(token: string | null, code: string): UserAcco
   }
   user.redeemedCodes.push(normalized);
   user.rechargeBalance = Number((user.rechargeBalance + gift.amount).toFixed(2));
-  user.withdrawalBalance = user.rechargeBalance;
   db.transactions[userId].unshift({
     id: randomId('txn'),
     type: 'Gift Code',
@@ -847,12 +859,23 @@ export function demoAdminAdjustBalance(payload: {
         user.botCycleEndsAt = new Date(nowMs + 24 * 3600 * 1000).toISOString();
       }
     }
+  } else if (payload.walletType === 'withdrawal') {
+    if (payload.action === 'deduct') {
+      user.withdrawalBalance = Math.max(0, Number(((user.withdrawalBalance || 0) - num).toFixed(2)));
+      user.rechargeBalance = Math.max(0, Number((user.rechargeBalance - num).toFixed(2)));
+    } else {
+      user.withdrawalBalance = Number(((user.withdrawalBalance || 0) + num).toFixed(2));
+      user.rechargeBalance = Number((user.rechargeBalance + num).toFixed(2));
+    }
   } else {
-    user.rechargeBalance =
-      payload.action === 'deduct'
-        ? Math.max(0, Number((user.rechargeBalance - num).toFixed(2)))
-        : Number((user.rechargeBalance + num).toFixed(2));
-    user.withdrawalBalance = user.rechargeBalance;
+    if (payload.action === 'deduct') {
+      user.rechargeBalance = Math.max(0, Number((user.rechargeBalance - num).toFixed(2)));
+      user.withdrawalBalance = Number(
+        Math.min(Number(user.withdrawalBalance || 0), user.rechargeBalance).toFixed(2)
+      );
+    } else {
+      user.rechargeBalance = Number((user.rechargeBalance + num).toFixed(2));
+    }
   }
 
   db.transactions[user.id] = db.transactions[user.id] || [];
@@ -863,7 +886,13 @@ export function demoAdminAdjustBalance(payload: {
     status: 'Completed',
     note:
       payload.reason?.trim() ||
-      `Admin ${payload.action === 'deduct' ? 'deducted' : 'added'} ${payload.walletType === 'bot' ? 'Bot Wallet' : 'Main Wallet'} balance`,
+      `Admin ${payload.action === 'deduct' ? 'deducted' : 'added'} ${
+        payload.walletType === 'bot'
+          ? 'Bot Wallet'
+          : payload.walletType === 'withdrawal'
+          ? 'Withdraw Balance'
+          : 'Main Wallet'
+      } balance`,
     createdAt: new Date().toISOString(),
   });
   saveDemoDb(db, 'admin_balance');
@@ -879,7 +908,6 @@ export function demoAdminConfirmDeposit(id: string): void {
   if (user) {
     const total = Number((dep.amount + dep.bonusAmount).toFixed(2));
     user.rechargeBalance = Number((user.rechargeBalance + total).toFixed(2));
-    user.withdrawalBalance = user.rechargeBalance;
     const txn = (db.transactions[user.id] || []).find((t) => t.id === dep.id);
     if (txn) {
       txn.status = 'Completed';
@@ -895,7 +923,6 @@ export function demoAdminConfirmDeposit(id: string): void {
       if (!upline) break;
       const commission = Number((dep.amount * rates[lvl]).toFixed(2));
       upline.rechargeBalance = Number((upline.rechargeBalance + commission).toFixed(2));
-      upline.withdrawalBalance = upline.rechargeBalance;
       upline.invitedEarnings = Number((upline.invitedEarnings + commission).toFixed(2));
       const teamList = db.team[upline.id] || [];
       const memberEntry = teamList.find((m) => m.phone === user.phone);
@@ -951,13 +978,13 @@ export function demoAdminRejectWithdraw(id: string): void {
   wd.status = 'Rejected';
   const user = db.users[wd.userId];
   if (user) {
+    user.withdrawalBalance = Number(((user.withdrawalBalance || 0) + wd.amount).toFixed(2));
     user.rechargeBalance = Number((user.rechargeBalance + wd.amount).toFixed(2));
-    user.withdrawalBalance = user.rechargeBalance;
   }
   const txn = (db.transactions[wd.userId] || []).find((t) => t.id === wd.id);
   if (txn) {
     txn.status = 'Rejected';
-    txn.note = `Withdrawal rejected & refunded to Main Wallet (${wd.method})`;
+    txn.note = `Withdrawal rejected & refunded to Withdraw Balance (${wd.method})`;
   }
   saveDemoDb(db, 'withdraw_rejected');
 }

@@ -302,6 +302,7 @@ export async function submitRecharge(payload: {
 export async function submitWithdraw(payload: {
   amount: number;
   password: string;
+  method?: 'bKash' | 'Nagad';
 }): Promise<UserAccountBundle> {
   try {
     const data = await apiRequest<UserAccountBundle>('/api/withdraw', {
