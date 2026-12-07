@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   claimDailySalary,
+  claimRankReward,
   clearStoredToken,
   fetchAppConfig,
   fetchLiveActivityFeed,
@@ -26,11 +27,11 @@ import {
   GiftCodeModal,
   NotificationsDrawer,
   PaymentRecordView,
-  SideMenuDrawer,
   TelegramJoinModal,
 } from './components/AccountModals';
 import { AdminPanel } from './components/AdminPanel';
 import { AuthView } from './components/AuthView';
+import { BonusView } from './components/BonusView';
 import { EarningView } from './components/EarningView';
 import { HomeView } from './components/HomeView';
 import { LiveChatView } from './components/LiveChatView';
@@ -65,7 +66,6 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<TabKey>('home');
   const [subPage, setSubPage] = useState<SubPage>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [showTelegramPopup, setShowTelegramPopup] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
@@ -310,6 +310,12 @@ export default function App() {
     showToast('Daily salary bonus added to your Main Wallet.');
   };
 
+  const handleClaimRank = async (rankId: string) => {
+    const next = await claimRankReward(rankId);
+    setBundle(next);
+    showToast('Rank reward bonus added to your Main Wallet.');
+  };
+
   const handleRedeemGift = async (code: string) => {
     const next = await redeemGiftCode(code);
     setBundle(next);
@@ -380,7 +386,6 @@ export default function App() {
         logoUrl={appConfig.logoUrl}
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
-        onOpenMenu={() => setMenuOpen(true)}
         onOpenNotifications={() => setNotificationsOpen(true)}
         unreadCount={safeTransactions.length > 0 ? 1 : 0}
       />
@@ -425,6 +430,17 @@ export default function App() {
             telegramGroupUrl={appConfig.telegramGroupUrl}
             onBack={() => setSubPage(null)}
           />
+        ) : subPage === 'team' ? (
+          <div className="space-y-4">
+            <button
+              type="button"
+              onClick={() => setSubPage(null)}
+              className="min-h-[40px] px-3.5 rounded-xl bg-[#101A30] border border-slate-800 text-xs font-semibold text-slate-200 hover:border-sky-500 inline-flex items-center gap-2 transition-colors"
+            >
+              Back
+            </button>
+            <TeamView user={bundle.user} team={safeTeam} />
+          </div>
         ) : activeTab === 'home' ? (
           <HomeView
             banners={appConfig.heroBanners}
@@ -432,7 +448,7 @@ export default function App() {
             onOpenRecharge={() => setSubPage('recharge')}
             onOpenWithdraw={() => setSubPage('withdraw')}
             onOpenEarning={() => handleSelectTab('earning')}
-            onOpenTeam={() => handleSelectTab('team')}
+            onOpenTeam={() => setSubPage('team')}
             onOpenSupport={() => setSubPage('support')}
           />
         ) : activeTab === 'earning' ? (
@@ -441,34 +457,29 @@ export default function App() {
             transactions={safeTransactions}
             onTransferToBot={handleTransferToBot}
             onAutoSettleBot={handleAutoSettleBot}
-            onOpenRecharge={() => setSubPage('recharge')}
-            onOpenWithdraw={() => setSubPage('withdraw')}
           />
-        ) : activeTab === 'team' ? (
-          <TeamView user={bundle.user} team={safeTeam} />
+        ) : activeTab === 'bonus' ? (
+          <BonusView
+            user={bundle.user}
+            team={safeTeam}
+            onClaimRank={handleClaimRank}
+            onClaimSalary={handleClaimSalary}
+            onOpenTeam={() => setSubPage('team')}
+          />
         ) : (
           <ProfileView
             user={bundle.user}
             team={safeTeam}
+            transactions={safeTransactions}
             onOpenSubPage={(page) => setSubPage(page)}
             onOpenEarning={() => handleSelectTab('earning')}
+            onOpenTeam={() => setSubPage('team')}
             onSignOut={handleSignOut}
           />
         )}
       </main>
 
       <BottomTabBar activeTab={activeTab} onSelectTab={handleSelectTab} />
-
-      {menuOpen && (
-        <SideMenuDrawer
-          siteName={appConfig.siteName}
-          user={bundle.user}
-          onClose={() => setMenuOpen(false)}
-          onNavigateTab={handleSelectTab}
-          onOpenSubPage={(page) => setSubPage(page)}
-          onSignOut={handleSignOut}
-        />
-      )}
 
       {notificationsOpen && (
         <NotificationsDrawer

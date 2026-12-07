@@ -1,4 +1,4 @@
-import { Bell, Home, Menu, TrendingUp, User, Users } from 'lucide-react';
+import { Bell, Gift, Home, TrendingUp, User } from 'lucide-react';
 import type { TabKey } from '../types';
 import { BrandMark } from './BrandMark';
 
@@ -7,7 +7,6 @@ interface NavigationProps {
   logoUrl?: string;
   activeTab: TabKey;
   onSelectTab: (tab: TabKey) => void;
-  onOpenMenu: () => void;
   onOpenNotifications: () => void;
   unreadCount?: number;
 }
@@ -15,7 +14,7 @@ interface NavigationProps {
 const NAV_ITEMS: { key: TabKey; label: string; icon: typeof Home }[] = [
   { key: 'home', label: 'Home', icon: Home },
   { key: 'earning', label: 'Earning', icon: TrendingUp },
-  { key: 'team', label: 'My Team', icon: Users },
+  { key: 'bonus', label: 'Bonus', icon: Gift },
   { key: 'profile', label: 'Profile', icon: User },
 ];
 
@@ -24,7 +23,6 @@ export function TopHeader({
   logoUrl,
   activeTab,
   onSelectTab,
-  onOpenMenu,
   onOpenNotifications,
   unreadCount = 0,
 }: NavigationProps) {
@@ -33,41 +31,10 @@ export function TopHeader({
   return (
     <header className="sticky top-0 z-30 h-14 md:h-16 bg-[#0B1325]/95 backdrop-blur-md border-b border-slate-800/80">
       <div className="max-w-5xl mx-auto h-full px-4 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <button
-            type="button"
-            onClick={onOpenMenu}
-            aria-label="Open menu"
-            className="w-10 h-10 rounded-full bg-gradient-to-br from-[#F43F5E] to-[#DB2777] text-white flex items-center justify-center shadow-md shadow-rose-950/40 active:scale-95 transition-all shrink-0"
-          >
-            <Menu className="w-4 h-4" />
-          </button>
-
-          <nav className="hidden md:flex items-center gap-5" aria-label="Main navigation">
-            {NAV_ITEMS.map((item) => {
-              const isActive = activeTab === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => onSelectTab(item.key)}
-                  className={`py-2 text-sm font-medium whitespace-nowrap shrink-0 transition-colors ${
-                    isActive
-                      ? 'text-sky-400 border-b-2 border-sky-400'
-                      : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
         <button
           type="button"
           onClick={() => onSelectTab('home')}
-          className="flex items-center gap-2 whitespace-nowrap shrink-0 md:order-first"
+          className="flex items-center gap-2 whitespace-nowrap shrink-0"
         >
           <BrandMark className="w-8 h-7" logoUrl={logoUrl} siteName={siteName} />
           <span className="font-display text-lg font-extrabold tracking-tight">
@@ -81,6 +48,26 @@ export function TopHeader({
             )}
           </span>
         </button>
+
+        <nav className="hidden md:flex items-center gap-6" aria-label="Main navigation">
+          {NAV_ITEMS.map((item) => {
+            const isActive = activeTab === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => onSelectTab(item.key)}
+                className={`py-2 text-sm font-medium whitespace-nowrap shrink-0 transition-colors ${
+                  isActive
+                    ? 'text-sky-400 border-b-2 border-sky-400'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
 
         <button
           type="button"

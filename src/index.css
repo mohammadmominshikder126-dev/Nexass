@@ -45,8 +45,104 @@
   animation-play-state: paused;
 }
 
+@keyframes miningBotFloat {
+  0%, 100% {
+    transform: translateY(0px) rotate(-2deg) scale(1);
+  }
+  50% {
+    transform: translateY(-9px) rotate(2.5deg) scale(1.03);
+  }
+}
+
+@keyframes miningRingOrbit {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes miningRingReverse {
+  0% {
+    transform: rotate(360deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes miningBeamSweep {
+  0%, 100% {
+    transform: translateY(-38px);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translateY(38px);
+    opacity: 0.85;
+  }
+}
+
+@keyframes miningSparkRise {
+  0% {
+    transform: translateY(16px) scale(0.7);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.95;
+  }
+  80% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translateY(-34px) scale(1.1);
+    opacity: 0;
+  }
+}
+
+.animate-bot-float {
+  animation: miningBotFloat 2.8s ease-in-out infinite;
+}
+
+.animate-mining-orbit {
+  animation: miningRingOrbit 9s linear infinite;
+}
+
+.animate-mining-orbit-fast {
+  animation: miningRingOrbit 4.5s linear infinite;
+}
+
+.animate-mining-reverse {
+  animation: miningRingReverse 6.5s linear infinite;
+}
+
+.animate-mining-beam {
+  animation: miningBeamSweep 2.4s ease-in-out infinite;
+}
+
+.animate-mining-spark-1 {
+  animation: miningSparkRise 2.2s ease-out infinite;
+}
+
+.animate-mining-spark-2 {
+  animation: miningSparkRise 2.6s ease-out 0.8s infinite;
+}
+
+.animate-mining-spark-3 {
+  animation: miningSparkRise 2.4s ease-out 1.4s infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-live-feed-up {
+  .animate-live-feed-up,
+  .animate-bot-float,
+  .animate-mining-orbit,
+  .animate-mining-orbit-fast,
+  .animate-mining-reverse,
+  .animate-mining-beam,
+  .animate-mining-spark-1,
+  .animate-mining-spark-2,
+  .animate-mining-spark-3 {
     animation: none;
   }
 }
+

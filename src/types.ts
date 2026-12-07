@@ -1,4 +1,4 @@
-export type TabKey = 'home' | 'earning' | 'team' | 'profile';
+export type TabKey = 'home' | 'earning' | 'bonus' | 'profile';
 
 export type SubPage =
   | 'recharge'
@@ -9,6 +9,7 @@ export type SubPage =
   | 'salary'
   | 'gift'
   | 'support'
+  | 'team'
   | 'auth'
   | null;
 
