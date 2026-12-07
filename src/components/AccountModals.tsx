@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowLeft, Check, Gift, Headphones, Star, X } from 'lucide-react';
 import { GIFT_CODE_CATALOG } from '../data/plans';
-import type { PayoutMethod, TeamMember, TransactionRecord, UserProfile, VipPlan } from '../types';
+import type { PayoutMethod, TeamMember, TransactionRecord, UserProfile } from '../types';
 
 export function AccountDetailsView({
   user,
@@ -96,8 +96,8 @@ export function AccountDetailsView({
             <label className="block text-xs font-medium text-zinc-700 mb-1.5">
               Default Payout Method
             </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {(['bKash', 'Nagad', 'USDT-TRC20', 'USDT-BEP20'] as const).map((m) => (
+            <div className="grid grid-cols-3 gap-2">
+              {(['bKash', 'Nagad', 'Bank'] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
@@ -161,19 +161,24 @@ export function PaymentRecordView({
   transactions: TransactionRecord[];
   onBack: () => void;
 }) {
-  const [filter, setFilter] = useState<'All' | 'Recharge' | 'Withdraw' | 'Investment' | 'Earnings'>(
+  const [filter, setFilter] = useState<'All' | 'Recharge' | 'Withdraw' | 'Bot Wallet' | 'Earnings'>(
     'All'
   );
 
   const filtered = transactions.filter((t) => {
     if (filter === 'All') return true;
+    if (filter === 'Bot Wallet') {
+      return t.type === 'Bot Transfer' || t.type === 'Bot Profit';
+    }
     if (filter === 'Earnings') {
       return (
-        t.type === 'Daily Income' ||
+        t.type === 'Bot Profit' ||
+        t.type === 'Rank Reward' ||
         t.type === 'Referral Bonus' ||
         t.type === 'Registration Bonus' ||
         t.type === 'Gift Code' ||
-        t.type === 'Daily Salary'
+        t.type === 'Daily Salary' ||
+        t.type === 'Daily Income'
       );
     }
     return t.type === filter;
@@ -195,13 +200,13 @@ export function PaymentRecordView({
             <h1 className="font-display text-xl sm:text-2xl font-bold text-white">
               Transaction History
             </h1>
-            <p className="text-xs text-zinc-400">All deposits, withdrawals, investments &amp; earnings</p>
+            <p className="text-xs text-zinc-400">All deposits, withdrawals, bot cycles &amp; rewards</p>
           </div>
         </div>
       </div>
 
       <div className="flex items-center gap-1 p-1 rounded-xl bg-zinc-900 border border-zinc-800 overflow-x-auto">
-        {(['All', 'Recharge', 'Withdraw', 'Investment', 'Earnings'] as const).map((tab) => (
+        {(['All', 'Recharge', 'Withdraw', 'Bot Wallet', 'Earnings'] as const).map((tab) => (
           <button
             key={tab}
             type="button"
@@ -222,7 +227,8 @@ export function PaymentRecordView({
       ) : (
         <div className="rounded-2xl bg-zinc-900 border border-zinc-800 divide-y divide-zinc-800/80">
           {filtered.map((txn) => {
-            const isOutflow = txn.type === 'Withdraw' || txn.type === 'Investment';
+            const isOutflow =
+              txn.type === 'Withdraw' || txn.type === 'Investment' || txn.type === 'Bot Transfer';
             return (
               <div
                 key={txn.id}
@@ -236,7 +242,7 @@ export function PaymentRecordView({
                 </div>
                 <p
                   className={`font-mono text-sm font-bold tabular-nums shrink-0 ${
-                    isOutflow ? 'text-zinc-300' : 'text-white'
+                    isOutflow ? 'text-zinc-300' : 'text-emerald-400'
                   }`}
                 >
                   {isOutflow ? '-' : '+'}BDT{' '}
@@ -247,118 +253,6 @@ export function PaymentRecordView({
           })}
         </div>
       )}
-    </div>
-  );
-}
-
-export function PlanConfirmModal({
-  plan,
-  rechargeBalance,
-  onClose,
-  onConfirm,
-  onGoToRecharge,
-}: {
-  plan: VipPlan;
-  rechargeBalance: number;
-  onClose: () => void;
-  onConfirm: (planId: string) => Promise<void>;
-  onGoToRecharge: () => void;
-}) {
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const hasEnough = rechargeBalance >= plan.price;
-
-  const handleConfirm = async () => {
-    setError(null);
-    setLoading(true);
-    try {
-      await onConfirm(plan.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Activation failed.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="w-full sm:max-w-md bg-white text-zinc-950 rounded-t-3xl sm:rounded-3xl border border-zinc-200 p-5 sm:p-6 space-y-5">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="font-display text-xl font-bold">{plan.tier} Activation</h2>
-            <p className="text-xs text-zinc-500">{plan.modelName}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-zinc-100"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <dl className="rounded-2xl bg-zinc-100 p-4 space-y-2 text-sm">
-          <div className="flex justify-between">
-            <dt className="text-zinc-600">Plan Price</dt>
-            <dd className="font-mono font-bold tabular-nums">
-              BDT {plan.price.toLocaleString('en-US')}
-            </dd>
-          </div>
-          <div className="flex justify-between">
-            <dt className="text-zinc-600">Daily Income</dt>
-            <dd className="font-mono font-semibold tabular-nums">
-              BDT {plan.dailyIncome.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-            </dd>
-          </div>
-          <div className="flex justify-between">
-            <dt className="text-zinc-600">{plan.validityDays}-Day Total Income</dt>
-            <dd className="font-mono font-semibold tabular-nums">
-              BDT {plan.totalIncome.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-            </dd>
-          </div>
-          <div className="flex justify-between pt-2 border-t border-zinc-200">
-            <dt className="text-zinc-600">Your Recharge Balance</dt>
-            <dd className="font-mono font-bold tabular-nums">
-              BDT {rechargeBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-            </dd>
-          </div>
-        </dl>
-
-        {error && (
-          <div role="alert" className="p-3 rounded-xl bg-zinc-950 text-white text-xs font-medium">
-            {error}
-          </div>
-        )}
-
-        {hasEnough ? (
-          <button
-            type="button"
-            disabled={loading}
-            onClick={handleConfirm}
-            className="w-full min-h-[48px] rounded-xl bg-zinc-950 text-white font-semibold text-sm hover:bg-zinc-800 transition-colors"
-          >
-            {loading ? 'Activating Plan...' : `Confirm Purchase · BDT ${plan.price.toLocaleString('en-US')}`}
-          </button>
-        ) : (
-          <div className="space-y-2.5">
-            <p className="text-xs text-zinc-600 text-center">
-              Insufficient recharge balance. Please deposit at least{' '}
-              <span className="font-mono font-bold">
-                {(plan.price - rechargeBalance).toLocaleString('en-US')} BDT
-              </span>{' '}
-              more to activate this plan.
-            </p>
-            <button
-              type="button"
-              onClick={onGoToRecharge}
-              className="w-full min-h-[48px] rounded-xl bg-zinc-950 text-white font-semibold text-sm hover:bg-zinc-800 transition-colors"
-            >
-              Recharge Now
-            </button>
-          </div>
-        )}
-      </div>
     </div>
   );
 }
@@ -646,7 +540,7 @@ export function BankCardView({
               Select Bank / Payout Method
             </label>
             <div className="grid grid-cols-3 gap-2">
-              {(['bKash', 'Nagad', 'Bank', 'USDT-TRC20', 'USDT-BEP20'] as const).map((m) => (
+              {(['bKash', 'Nagad', 'Bank'] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
@@ -759,98 +653,6 @@ export function TelegramJoinModal({
   );
 }
 
-export function CustomerServiceModal({
-  telegramGroupUrl,
-  supportUrl,
-  onClose,
-}: {
-  telegramGroupUrl?: string;
-  supportUrl?: string;
-  onClose: () => void;
-}) {
-  const [message, setMessage] = useState('');
-  const [sent, setSent] = useState(false);
-
-  const handleSend = (e: FormEvent) => {
-    e.preventDefault();
-    if (!message.trim()) return;
-    setSent(true);
-    setMessage('');
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="w-full sm:max-w-md bg-white text-zinc-950 rounded-t-3xl sm:rounded-3xl border border-zinc-200 p-5 sm:p-6 space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <Headphones className="w-5 h-5 text-blue-600" />
-            <h2 className="font-display text-lg font-bold">24/7 Customer Service</h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-zinc-100"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2.5">
-          <a
-            href={telegramGroupUrl || 'https://t.me/nexasworld_official'}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="min-h-[42px] px-3 rounded-xl bg-blue-600 text-white text-xs font-semibold flex items-center justify-center text-center"
-          >
-            Telegram Group
-          </a>
-          <a
-            href={supportUrl || 'https://t.me/nexasworld_support'}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="min-h-[42px] px-3 rounded-xl bg-[#0B1221] text-white text-xs font-semibold flex items-center justify-center text-center"
-          >
-            Live Support
-          </a>
-        </div>
-
-        <div className="rounded-2xl bg-zinc-100 p-3.5 space-y-1 text-xs text-zinc-700">
-          <p className="font-semibold text-zinc-950">Support Hours: 24/7 Live Desk</p>
-          <p>Average Deposit Verification: 5–10 minutes</p>
-          <p>Withdrawal Processing: 15–30 minutes (bKash, Nagad, Bank, USDT)</p>
-        </div>
-
-        {sent ? (
-          <div className="p-4 rounded-2xl bg-zinc-950 text-white text-xs space-y-1">
-            <p className="font-semibold">Support Message Sent</p>
-            <p className="text-zinc-300">
-              Our support team has received your inquiry and will respond shortly.
-            </p>
-          </div>
-        ) : (
-          <form onSubmit={handleSend} className="space-y-3">
-            <textarea
-              rows={3}
-              required
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder="Write your question about deposits, withdrawals, or VIP plans..."
-              className="w-full p-3.5 rounded-xl border border-zinc-300 bg-white text-sm text-zinc-950 focus:outline-none focus:border-blue-600"
-            />
-            <button
-              type="submit"
-              className="w-full min-h-[46px] rounded-xl bg-[#0B1221] text-white font-semibold text-sm hover:bg-slate-800"
-            >
-              Send Message
-            </button>
-          </form>
-        )}
-      </div>
-    </div>
-  );
-}
-
 export function SideMenuDrawer({
   siteName = 'NexasWorld',
   user,
@@ -862,7 +664,7 @@ export function SideMenuDrawer({
   siteName?: string;
   user: UserProfile;
   onClose: () => void;
-  onNavigateTab: (tab: 'home' | 'products' | 'team' | 'profile') => void;
+  onNavigateTab: (tab: 'home' | 'earning' | 'team' | 'profile') => void;
   onOpenSubPage: (
     page: 'recharge' | 'withdraw' | 'salary' | 'gift' | 'bank-card' | 'account' | 'records' | 'support'
   ) => void;
@@ -890,7 +692,7 @@ export function SideMenuDrawer({
           <nav className="space-y-1 text-sm">
             {[
               { label: 'Home', action: () => onNavigateTab('home') },
-              { label: 'My Products', action: () => onNavigateTab('products') },
+              { label: 'Earning', action: () => onNavigateTab('earning') },
               { label: 'My Team', action: () => onNavigateTab('team') },
               { label: 'Profile', action: () => onNavigateTab('profile') },
               { label: 'Recharge / Deposit', action: () => onOpenSubPage('recharge') },
@@ -956,9 +758,9 @@ export function NotificationsDrawer({
 
         <div className="overflow-y-auto space-y-2.5 pr-1">
           <div className="p-3.5 rounded-2xl bg-zinc-100 text-xs space-y-1">
-            <p className="font-bold text-black">VIP Plans Active</p>
+            <p className="font-bold text-black">24-Hour Automated Bot Wallet</p>
             <p className="text-zinc-600">
-              Daily income from your automotive VIP investment plans is credited directly to your withdrawal balance.
+              Deposit to your Main Wallet and transfer to Bot Wallet to double your balance automatically after 24 hours.
             </p>
           </div>
           {transactions.slice(0, 5).map((txn) => (

@@ -2,7 +2,7 @@
 
 @theme {
   --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
@@ -11,6 +11,7 @@
     font-family: var(--font-sans);
     background-color: #081123;
     color: #f8fafc;
+    font-variant-numeric: tabular-nums;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -25,4 +26,27 @@
 /* Smooth safe-area padding for mobile bottom navigation */
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@keyframes liveFeedScrollUp {
+  0% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: translateY(-50%);
+  }
+}
+
+.animate-live-feed-up {
+  animation: liveFeedScrollUp 26s linear infinite;
+}
+
+.animate-live-feed-up:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-live-feed-up {
+    animation: none;
+  }
 }

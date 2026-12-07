@@ -193,8 +193,6 @@ const VALID_PAYOUT_METHODS: PayoutMethod[] = [
   'bKash',
   'Nagad',
   'Bank',
-  'USDT-TRC20',
-  'USDT-BEP20',
 ];
 
 function sanitizeDocId(raw: string, prefix: string): string {
@@ -313,6 +311,14 @@ function mapDocToUserProfile(uid: string, d: Record<string, unknown>): UserProfi
     referredBy: typeof d.referredBy === 'string' ? d.referredBy : undefined,
     rechargeBalance: typeof d.rechargeBalance === 'number' ? d.rechargeBalance : 0,
     withdrawalBalance: typeof d.withdrawalBalance === 'number' ? d.withdrawalBalance : 0,
+    botBalance: typeof d.botBalance === 'number' ? d.botBalance : 0,
+    botCycleStartedAt: toNullableIsoString(d.botCycleStartedAt),
+    botCycleEndsAt: toNullableIsoString(d.botCycleEndsAt),
+    lastBotProfit: typeof d.lastBotProfit === 'number' ? d.lastBotProfit : 0,
+    totalBotProfit: typeof d.totalBotProfit === 'number' ? d.totalBotProfit : 0,
+    claimedRanks: Array.isArray(d.claimedRanks)
+      ? d.claimedRanks.filter((c): c is string => typeof c === 'string')
+      : [],
     invitedEarnings: typeof d.invitedEarnings === 'number' ? d.invitedEarnings : 0,
     payoutMethod: sanitizePayoutMethod(typeof d.payoutMethod === 'string' ? d.payoutMethod : undefined),
     payoutAccount: typeof d.payoutAccount === 'string' ? d.payoutAccount : '',

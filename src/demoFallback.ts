@@ -1,9 +1,10 @@
-import { createDefaultPublicConfig, GIFT_CODE_CATALOG, VIP_PLANS } from './data/plans';
+import { createDefaultPublicConfig, GIFT_CODE_CATALOG, RANK_REWARD_TIERS, VIP_PLANS } from './data/plans';
 import type {
   AdminDepositRequest,
   AdminOverviewData,
   AdminWithdrawRequest,
   HeroBanner,
+  LiveFeedItem,
   PaymentNumberEntry,
   PayoutMethod,
   PublicAppConfig,
@@ -90,8 +91,9 @@ function loadDemoDb(): DemoDb {
           ? rawCfg.heroBanners
           : defaults.heroBanners,
       paymentNumbers:
-        Array.isArray(rawCfg.paymentNumbers) && rawCfg.paymentNumbers.length > 0
-          ? rawCfg.paymentNumbers
+        Array.isArray(rawCfg.paymentNumbers) &&
+        rawCfg.paymentNumbers.filter((p) => String(p.method) !== 'USDT').length > 0
+          ? rawCfg.paymentNumbers.filter((p) => String(p.method) !== 'USDT')
           : defaults.paymentNumbers,
       vipPlans:
         Array.isArray(rawCfg.vipPlans) && rawCfg.vipPlans.length > 0
@@ -99,8 +101,27 @@ function loadDemoDb(): DemoDb {
           : VIP_PLANS.map((p) => ({ ...p })),
     };
 
+    const migratedUsers: Record<string, StoredDemoUser> = {};
+    for (const [id, u] of Object.entries(parsed.users || {})) {
+      const legacyUnfolded = u.botBalance === undefined && (u.withdrawalBalance || 0) > 0;
+      const mainBal = legacyUnfolded
+        ? Number(((u.rechargeBalance || 0) + (u.withdrawalBalance || 0)).toFixed(2))
+        : Number((u.rechargeBalance || 0).toFixed(2));
+      migratedUsers[id] = {
+        ...u,
+        rechargeBalance: mainBal,
+        withdrawalBalance: mainBal,
+        botBalance: Number((u.botBalance ?? 0).toFixed(2)),
+        botCycleStartedAt: u.botCycleStartedAt ?? null,
+        botCycleEndsAt: u.botCycleEndsAt ?? null,
+        lastBotProfit: Number((u.lastBotProfit ?? 0).toFixed(2)),
+        totalBotProfit: Number((u.totalBotProfit ?? 0).toFixed(2)),
+        claimedRanks: Array.isArray(u.claimedRanks) ? u.claimedRanks : [],
+      };
+    }
+
     return {
-      users: parsed.users || {},
+      users: migratedUsers,
       sessions: parsed.sessions || {},
       products: parsed.products || {},
       transactions: parsed.transactions || {},
@@ -167,7 +188,44 @@ function toPublicUser(u: StoredDemoUser): UserProfile {
   return rest;
 }
 
+function settleDemoBotIfDue(db: DemoDb, userId: string): boolean {
+  const user = db.users[userId];
+  if (!user || !user.botBalance || user.botBalance <= 0 || !user.botCycleEndsAt) {
+    return false;
+  }
+  const endMs = new Date(user.botCycleEndsAt).getTime();
+  if (!Number.isFinite(endMs) || Date.now() < endMs) {
+    return false;
+  }
+
+  const principal = Number(user.botBalance.toFixed(2));
+  const profit = principal;
+  const payout = Number((principal * 2).toFixed(2));
+
+  user.rechargeBalance = Number((user.rechargeBalance + payout).toFixed(2));
+  user.withdrawalBalance = user.rechargeBalance;
+  user.botBalance = 0;
+  user.botCycleStartedAt = null;
+  user.botCycleEndsAt = null;
+  user.lastBotProfit = profit;
+  user.totalBotProfit = Number(((user.totalBotProfit || 0) + profit).toFixed(2));
+
+  db.transactions[userId] = db.transactions[userId] || [];
+  db.transactions[userId].unshift({
+    id: randomId('txn_bot'),
+    type: 'Bot Profit',
+    amount: payout,
+    status: 'Completed',
+    note: `24h Bot cycle completed: BDT ${principal.toLocaleString('en-US')} doubled to BDT ${payout.toLocaleString('en-US')} (+BDT ${profit.toLocaleString('en-US')} profit) added to Main Wallet`,
+    createdAt: new Date().toISOString(),
+  });
+  return true;
+}
+
 function buildDemoBundle(db: DemoDb, userId: string, token: string): UserAccountBundle {
+  if (settleDemoBotIfDue(db, userId)) {
+    saveDemoDb(db, 'bot_settled');
+  }
   const user = db.users[userId];
   return {
     token,
@@ -254,7 +312,13 @@ export function demoRegister(payload: {
     referralCode: newCode,
     referredBy: referrer?.id,
     rechargeBalance: regBonus,
-    withdrawalBalance: 0,
+    withdrawalBalance: regBonus,
+    botBalance: 0,
+    botCycleStartedAt: null,
+    botCycleEndsAt: null,
+    lastBotProfit: 0,
+    totalBotProfit: 0,
+    claimedRanks: [],
     invitedEarnings: 0,
     payoutMethod: 'bKash',
     payoutAccount: '',
@@ -276,7 +340,7 @@ export function demoRegister(payload: {
       type: 'Registration Bonus',
       amount: regBonus,
       status: 'Completed',
-      note: `Registration bonus ${regBonus} BDT`,
+      note: `Registration bonus ${regBonus} BDT (Main Wallet)`,
       createdAt: nowIso,
     },
   ];
@@ -387,12 +451,9 @@ export function demoSubmitWithdraw(
   payload: { amount: number; password: string }
 ): UserAccountBundle {
   const { db, userId, token: validToken } = requireDemoUser(token);
+  settleDemoBotIfDue(db, userId);
   const user = db.users[userId];
-  const products = db.products[userId] || [];
 
-  if (products.length === 0) {
-    throw new Error('You must recharge and activate at least 1 VIP package before withdrawing.');
-  }
   if (!user.bankCardVerified || !user.bankAccountNumber?.trim()) {
     throw new Error('Please complete your bank card setup before withdrawing.');
   }
@@ -401,14 +462,15 @@ export function demoSubmitWithdraw(
   if (!Number.isFinite(numericAmount) || numericAmount < 200) {
     throw new Error('Minimum withdrawal amount is 200 BDT.');
   }
-  if (numericAmount > user.withdrawalBalance) {
-    throw new Error('Insufficient withdrawal balance.');
+  if (numericAmount > user.rechargeBalance) {
+    throw new Error('Insufficient Main Wallet balance.');
   }
   if (!payload.password || user.password !== payload.password) {
     throw new Error('Incorrect account password.');
   }
 
-  user.withdrawalBalance = Number((user.withdrawalBalance - numericAmount).toFixed(2));
+  user.rechargeBalance = Number((user.rechargeBalance - numericAmount).toFixed(2));
+  user.withdrawalBalance = user.rechargeBalance;
   const wdId = randomId('wd');
   const createdAt = new Date().toISOString();
 
@@ -438,6 +500,94 @@ export function demoSubmitWithdraw(
   });
 
   saveDemoDb(db, 'new_withdraw');
+  return buildDemoBundle(db, userId, validToken);
+}
+
+export function demoTransferToBot(token: string | null, amount: number): UserAccountBundle {
+  const { db, userId, token: validToken } = requireDemoUser(token);
+  settleDemoBotIfDue(db, userId);
+  const user = db.users[userId];
+
+  if (user.botBalance > 0 && user.botCycleEndsAt && Date.now() < new Date(user.botCycleEndsAt).getTime()) {
+    throw new Error('A 24-hour Bot cycle is already active. Wait until it completes.');
+  }
+
+  const numericAmount = Number(amount);
+  if (!Number.isFinite(numericAmount) || numericAmount < 1) {
+    throw new Error('Please enter a valid transfer amount (minimum 1 BDT).');
+  }
+  if (numericAmount > user.rechargeBalance) {
+    throw new Error('Insufficient Main Wallet balance.');
+  }
+
+  const cleanAmount = Number(numericAmount.toFixed(2));
+  const startedMs = Date.now();
+  const endsMs = startedMs + 24 * 3600 * 1000;
+
+  user.rechargeBalance = Number((user.rechargeBalance - cleanAmount).toFixed(2));
+  user.withdrawalBalance = user.rechargeBalance;
+  user.botBalance = cleanAmount;
+  user.botCycleStartedAt = new Date(startedMs).toISOString();
+  user.botCycleEndsAt = new Date(endsMs).toISOString();
+
+  db.transactions[userId] = db.transactions[userId] || [];
+  db.transactions[userId].unshift({
+    id: randomId('txn_bot_tr'),
+    type: 'Bot Transfer',
+    amount: cleanAmount,
+    status: 'Completed',
+    note: `Transferred BDT ${cleanAmount.toLocaleString('en-US')} from Main Wallet to Bot Wallet (24h 2x cycle started)`,
+    createdAt: user.botCycleStartedAt,
+  });
+
+  saveDemoDb(db, 'bot_transfer');
+  return buildDemoBundle(db, userId, validToken);
+}
+
+export function demoSettleBotWallet(token: string | null): UserAccountBundle {
+  const { db, userId, token: validToken } = requireDemoUser(token);
+  const settled = settleDemoBotIfDue(db, userId);
+  if (settled) {
+    saveDemoDb(db, 'bot_settled');
+  }
+  return buildDemoBundle(db, userId, validToken);
+}
+
+export function demoClaimRankReward(token: string | null, rankId: string): UserAccountBundle {
+  const { db, userId, token: validToken } = requireDemoUser(token);
+  const rank = RANK_REWARD_TIERS.find((r) => r.id === rankId);
+  if (!rank) {
+    throw new Error('Rank tier not found.');
+  }
+  const user = db.users[userId];
+  user.claimedRanks = Array.isArray(user.claimedRanks) ? user.claimedRanks : [];
+  if (user.claimedRanks.includes(rank.id)) {
+    throw new Error(`${rank.name} rank reward has already been claimed.`);
+  }
+
+  const team = db.team[userId] || [];
+  const directCount = team.filter((m) => m.level === 1).length;
+  const totalTeamCount = team.length;
+  if (directCount < rank.directRequired || totalTeamCount < rank.teamRequired) {
+    throw new Error(
+      `${rank.name} requires ${rank.directRequired} direct and ${rank.teamRequired} total team members.`
+    );
+  }
+
+  user.claimedRanks.push(rank.id);
+  user.rechargeBalance = Number((user.rechargeBalance + rank.bonus).toFixed(2));
+  user.withdrawalBalance = user.rechargeBalance;
+  db.transactions[userId] = db.transactions[userId] || [];
+  db.transactions[userId].unshift({
+    id: randomId('txn_rnk'),
+    type: 'Rank Reward',
+    amount: rank.bonus,
+    status: 'Completed',
+    note: `Rank ${rank.name} bonus claimed (+BDT ${rank.bonus.toLocaleString('en-US')})`,
+    createdAt: new Date().toISOString(),
+  });
+
+  saveDemoDb(db, 'rank_claimed');
   return buildDemoBundle(db, userId, validToken);
 }
 
@@ -473,10 +623,11 @@ export function demoBuyVipPlan(token: string | null, planId: string): UserAccoun
   }
   const user = db.users[userId];
   if (user.rechargeBalance < plan.price) {
-    throw new Error(`Insufficient recharge balance. Required: ${plan.price.toLocaleString('en-US')} BDT.`);
+    throw new Error(`Insufficient Main Wallet balance. Required: ${plan.price.toLocaleString('en-US')} BDT.`);
   }
 
   user.rechargeBalance = Number((user.rechargeBalance - plan.price).toFixed(2));
+  user.withdrawalBalance = user.rechargeBalance;
   const nowIso = new Date().toISOString();
 
   db.products[userId].unshift({
@@ -503,33 +654,6 @@ export function demoBuyVipPlan(token: string | null, planId: string): UserAccoun
     note: `${plan.tier} activated — ${plan.modelName}`,
     createdAt: nowIso,
   });
-
-  const rates = [0.25, 0.02, 0.01];
-  let currentRefId = user.referredBy;
-  for (let lvl = 0; lvl < 3 && currentRefId; lvl++) {
-    const upline = db.users[currentRefId];
-    if (!upline) break;
-    const commission = Number((plan.price * rates[lvl]).toFixed(2));
-    upline.withdrawalBalance = Number((upline.withdrawalBalance + commission).toFixed(2));
-    upline.invitedEarnings = Number((upline.invitedEarnings + commission).toFixed(2));
-    const teamList = db.team[upline.id] || [];
-    const memberEntry = teamList.find((m) => m.phone === user.phone);
-    if (memberEntry) {
-      memberEntry.validVip = true;
-      memberEntry.totalInvested += plan.price;
-      memberEntry.commissionEarned = Number((memberEntry.commissionEarned + commission).toFixed(2));
-    }
-    db.transactions[upline.id] = db.transactions[upline.id] || [];
-    db.transactions[upline.id].unshift({
-      id: randomId('txn'),
-      type: 'Referral Bonus',
-      amount: commission,
-      status: 'Completed',
-      note: `Level ${lvl + 1} commission (${rates[lvl] * 100}%) · ${maskPhone(user.phone)}`,
-      createdAt: nowIso,
-    });
-    currentRefId = upline.referredBy;
-  }
 
   saveDemoDb(db, 'buy_plan');
   return buildDemoBundle(db, userId, validToken);
@@ -563,7 +687,8 @@ export function demoClaimProductIncome(token: string | null, productId: string):
   }
 
   const user = db.users[userId];
-  user.withdrawalBalance = Number((user.withdrawalBalance + product.dailyIncome).toFixed(2));
+  user.rechargeBalance = Number((user.rechargeBalance + product.dailyIncome).toFixed(2));
+  user.withdrawalBalance = user.rechargeBalance;
 
   db.transactions[userId].unshift({
     id: randomId('txn'),
@@ -588,7 +713,8 @@ export function demoClaimDailySalary(token: string | null): UserAccountBundle {
   const validTeamCount = (db.team[userId] || []).filter((m) => m.validVip).length;
   const bonus = validTeamCount >= 10 ? 150 : validTeamCount >= 3 ? 50 : 15;
   user.lastSalaryClaimDate = today;
-  user.withdrawalBalance = Number((user.withdrawalBalance + bonus).toFixed(2));
+  user.rechargeBalance = Number((user.rechargeBalance + bonus).toFixed(2));
+  user.withdrawalBalance = user.rechargeBalance;
 
   db.transactions[userId].unshift({
     id: randomId('txn'),
@@ -616,6 +742,7 @@ export function demoRedeemGiftCode(token: string | null, code: string): UserAcco
   }
   user.redeemedCodes.push(normalized);
   user.rechargeBalance = Number((user.rechargeBalance + gift.amount).toFixed(2));
+  user.withdrawalBalance = user.rechargeBalance;
   db.transactions[userId].unshift({
     id: randomId('txn'),
     type: 'Gift Code',
@@ -664,11 +791,17 @@ export function demoAdminLogin(passcode: string): boolean {
 
 export function demoFetchAdminOverview(): AdminOverviewData {
   const db = loadDemoDb();
+  let settledAny = false;
+  for (const uid of Object.keys(db.users)) {
+    if (settleDemoBotIfDue(db, uid)) settledAny = true;
+  }
+  if (settledAny) saveDemoDb(db, 'bot_settled');
+
   const allUsers = Object.values(db.users).map((u) => ({
     ...toPublicUser(u),
-    productCount: (db.products[u.id] || []).length,
+    productCount: u.botBalance > 0 ? 1 : 0,
   }));
-  const totalActiveInvestors = allUsers.filter((u) => u.productCount > 0).length;
+  const totalActiveInvestors = allUsers.filter((u) => u.botBalance > 0).length;
   const totalConfirmedDeposits = db.deposits
     .filter((d) => d.status === 'Confirmed')
     .reduce((sum, d) => sum + d.amount + d.bonusAmount, 0);
@@ -688,7 +821,7 @@ export function demoFetchAdminOverview(): AdminOverviewData {
 
 export function demoAdminAdjustBalance(payload: {
   userId: string;
-  walletType: 'recharge' | 'withdrawal';
+  walletType: 'main' | 'bot' | 'recharge' | 'withdrawal';
   action: 'add' | 'deduct';
   amount: number;
   reason?: string;
@@ -699,16 +832,27 @@ export function demoAdminAdjustBalance(payload: {
   const num = Number(payload.amount);
   if (!Number.isFinite(num) || num <= 0) throw new Error('Please enter a valid amount.');
 
-  if (payload.walletType === 'withdrawal') {
-    user.withdrawalBalance =
-      payload.action === 'deduct'
-        ? Math.max(0, Number((user.withdrawalBalance - num).toFixed(2)))
-        : Number((user.withdrawalBalance + num).toFixed(2));
+  if (payload.walletType === 'bot') {
+    if (payload.action === 'deduct') {
+      user.botBalance = Math.max(0, Number((user.botBalance - num).toFixed(2)));
+      if (user.botBalance === 0) {
+        user.botCycleStartedAt = null;
+        user.botCycleEndsAt = null;
+      }
+    } else {
+      user.botBalance = Number((user.botBalance + num).toFixed(2));
+      if (!user.botCycleEndsAt) {
+        const nowMs = Date.now();
+        user.botCycleStartedAt = new Date(nowMs).toISOString();
+        user.botCycleEndsAt = new Date(nowMs + 24 * 3600 * 1000).toISOString();
+      }
+    }
   } else {
     user.rechargeBalance =
       payload.action === 'deduct'
         ? Math.max(0, Number((user.rechargeBalance - num).toFixed(2)))
         : Number((user.rechargeBalance + num).toFixed(2));
+    user.withdrawalBalance = user.rechargeBalance;
   }
 
   db.transactions[user.id] = db.transactions[user.id] || [];
@@ -719,7 +863,7 @@ export function demoAdminAdjustBalance(payload: {
     status: 'Completed',
     note:
       payload.reason?.trim() ||
-      `Admin ${payload.action === 'deduct' ? 'deducted' : 'added'} ${payload.walletType} balance`,
+      `Admin ${payload.action === 'deduct' ? 'deducted' : 'added'} ${payload.walletType === 'bot' ? 'Bot Wallet' : 'Main Wallet'} balance`,
     createdAt: new Date().toISOString(),
   });
   saveDemoDb(db, 'admin_balance');
@@ -735,10 +879,41 @@ export function demoAdminConfirmDeposit(id: string): void {
   if (user) {
     const total = Number((dep.amount + dep.bonusAmount).toFixed(2));
     user.rechargeBalance = Number((user.rechargeBalance + total).toFixed(2));
+    user.withdrawalBalance = user.rechargeBalance;
     const txn = (db.transactions[user.id] || []).find((t) => t.id === dep.id);
     if (txn) {
       txn.status = 'Completed';
-      txn.note = `Confirmed ${dep.method} (${dep.channel}) · TrxID ${dep.txId}`;
+      txn.note = `Confirmed ${dep.method} (${dep.channel}) · TrxID ${dep.txId} (Main Wallet)`;
+    }
+
+    // Referral Commissions: 10%, 5%, 2%
+    const rates = [0.10, 0.05, 0.02];
+    const nowIso = new Date().toISOString();
+    let currentRefId = user.referredBy;
+    for (let lvl = 0; lvl < 3 && currentRefId; lvl++) {
+      const upline = db.users[currentRefId];
+      if (!upline) break;
+      const commission = Number((dep.amount * rates[lvl]).toFixed(2));
+      upline.rechargeBalance = Number((upline.rechargeBalance + commission).toFixed(2));
+      upline.withdrawalBalance = upline.rechargeBalance;
+      upline.invitedEarnings = Number((upline.invitedEarnings + commission).toFixed(2));
+      const teamList = db.team[upline.id] || [];
+      const memberEntry = teamList.find((m) => m.phone === user.phone);
+      if (memberEntry) {
+        memberEntry.validVip = true;
+        memberEntry.totalInvested = Number((memberEntry.totalInvested + dep.amount).toFixed(2));
+        memberEntry.commissionEarned = Number((memberEntry.commissionEarned + commission).toFixed(2));
+      }
+      db.transactions[upline.id] = db.transactions[upline.id] || [];
+      db.transactions[upline.id].unshift({
+        id: randomId('txn_ref'),
+        type: 'Referral Bonus',
+        amount: commission,
+        status: 'Completed',
+        note: `Level ${lvl + 1} commission (${rates[lvl] * 100}%) · ${maskPhone(user.phone)}`,
+        createdAt: nowIso,
+      });
+      currentRefId = upline.referredBy;
     }
   }
   saveDemoDb(db, 'deposit_confirmed');
@@ -776,12 +951,13 @@ export function demoAdminRejectWithdraw(id: string): void {
   wd.status = 'Rejected';
   const user = db.users[wd.userId];
   if (user) {
-    user.withdrawalBalance = Number((user.withdrawalBalance + wd.amount).toFixed(2));
+    user.rechargeBalance = Number((user.rechargeBalance + wd.amount).toFixed(2));
+    user.withdrawalBalance = user.rechargeBalance;
   }
   const txn = (db.transactions[wd.userId] || []).find((t) => t.id === wd.id);
   if (txn) {
     txn.status = 'Rejected';
-    txn.note = `Withdrawal rejected & refunded by admin (${wd.method})`;
+    txn.note = `Withdrawal rejected & refunded to Main Wallet (${wd.method})`;
   }
   saveDemoDb(db, 'withdraw_rejected');
 }
@@ -835,7 +1011,7 @@ export function demoAdminSaveSettings(patch: Partial<PublicAppConfig>): PublicAp
 }
 
 export function demoAdminAddPaymentNumber(payload: {
-  method: 'bKash' | 'Nagad' | 'USDT';
+  method: 'bKash' | 'Nagad';
   channelLabel: string;
   number: string;
   typeLabel?: string;
@@ -858,4 +1034,67 @@ export function demoAdminDeletePaymentNumber(id: string): PublicAppConfig {
   db.config.paymentNumbers = db.config.paymentNumbers.filter((p) => p.id !== id);
   saveDemoDb(db, 'payment_numbers_updated');
   return db.config;
+}
+
+export function demoFetchLiveFeed(): LiveFeedItem[] {
+  const db = loadDemoDb();
+  const feed: LiveFeedItem[] = [];
+  for (const [uid, list] of Object.entries(db.transactions)) {
+    const user = db.users[uid];
+    const userMasked = maskPhone(user?.phone || '+8801700000000');
+    for (const txn of list || []) {
+      if (txn.status === 'Rejected') continue;
+      if (txn.type === 'Recharge') {
+        feed.push({
+          id: txn.id,
+          userMasked,
+          type: 'Deposit',
+          amount: txn.amount,
+          detail: `${txn.method || 'bKash'} Deposit`,
+          createdAt: txn.createdAt,
+        });
+      } else if (txn.type === 'Withdraw') {
+        feed.push({
+          id: txn.id,
+          userMasked,
+          type: 'Withdraw',
+          amount: txn.amount,
+          detail: `${txn.method || 'Nagad'} Withdraw`,
+          createdAt: txn.createdAt,
+        });
+      } else if (txn.type === 'Referral Bonus') {
+        feed.push({
+          id: txn.id,
+          userMasked,
+          type: 'Commission',
+          amount: txn.amount,
+          detail: 'Referral Commission',
+          createdAt: txn.createdAt,
+        });
+      } else if (txn.type === 'Bot Profit') {
+        feed.push({
+          id: txn.id,
+          userMasked,
+          type: 'Bot Profit',
+          amount: txn.amount,
+          detail: '24h Bot 2x Payout',
+          createdAt: txn.createdAt,
+        });
+      }
+    }
+  }
+  feed.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  const baselineFeed: LiveFeedItem[] = [
+    { id: 'lf_1', userMasked: '+88017****482', type: 'Bot Profit', amount: 2000, detail: '24h Bot 2x Payout', createdAt: new Date(Date.now() - 2 * 60000).toISOString() },
+    { id: 'lf_2', userMasked: '+88019****115', type: 'Deposit', amount: 1500, detail: 'bKash Deposit', createdAt: new Date(Date.now() - 4 * 60000).toISOString() },
+    { id: 'lf_3', userMasked: '+88018****903', type: 'Commission', amount: 300, detail: 'Level 1 Commission (10%)', createdAt: new Date(Date.now() - 6 * 60000).toISOString() },
+    { id: 'lf_4', userMasked: '+88016****774', type: 'Withdraw', amount: 1200, detail: 'Nagad Withdraw', createdAt: new Date(Date.now() - 9 * 60000).toISOString() },
+    { id: 'lf_5', userMasked: '+88013****629', type: 'Deposit', amount: 3500, detail: 'Nagad Deposit', createdAt: new Date(Date.now() - 12 * 60000).toISOString() },
+    { id: 'lf_6', userMasked: '+88017****341', type: 'Commission', amount: 175, detail: 'Level 2 Commission (5%)', createdAt: new Date(Date.now() - 15 * 60000).toISOString() },
+    { id: 'lf_7', userMasked: '+88019****809', type: 'Withdraw', amount: 2400, detail: 'bKash Withdraw', createdAt: new Date(Date.now() - 18 * 60000).toISOString() },
+    { id: 'lf_8', userMasked: '+88018****552', type: 'Bot Profit', amount: 1000, detail: '24h Bot 2x Payout', createdAt: new Date(Date.now() - 22 * 60000).toISOString() },
+  ];
+
+  return [...feed.slice(0, 24), ...baselineFeed].slice(0, 24);
 }

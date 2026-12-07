@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  buyVipPlan,
-  claimDailyProductIncome,
   claimDailySalary,
   clearStoredToken,
   fetchAppConfig,
+  fetchLiveActivityFeed,
   fetchSession,
   getStoredToken,
   isExpressBackendActive,
@@ -12,39 +11,40 @@ import {
   redeemGiftCode,
   registerAccount,
   saveBankCard,
+  settleBotWallet,
   submitRecharge,
   submitWithdraw,
+  transferToBotWallet,
   updateAccountDetails,
 } from './api';
-import { createDefaultPublicConfig, VIP_PLANS } from './data/plans';
+import { createDefaultPublicConfig } from './data/plans';
 import { subscribeDemoSync } from './demoFallback';
 import {
   AccountDetailsView,
   BankCardView,
-  CustomerServiceModal,
   DailySalaryModal,
   GiftCodeModal,
   NotificationsDrawer,
   PaymentRecordView,
-  PlanConfirmModal,
   SideMenuDrawer,
   TelegramJoinModal,
 } from './components/AccountModals';
 import { AdminPanel } from './components/AdminPanel';
 import { AuthView } from './components/AuthView';
+import { EarningView } from './components/EarningView';
 import { HomeView } from './components/HomeView';
+import { LiveChatView } from './components/LiveChatView';
 import { BottomTabBar, TopHeader } from './components/Navigation';
 import { RechargeView, WithdrawView } from './components/PaymentSubPages';
-import { ProductsView } from './components/ProductsView';
 import { ProfileView } from './components/ProfileView';
 import { TeamView } from './components/TeamView';
 import type {
+  LiveFeedItem,
   PayoutMethod,
   PublicAppConfig,
   SubPage,
   TabKey,
   UserAccountBundle,
-  VipPlan,
 } from './types';
 
 const DEFAULT_PUBLIC_CONFIG: PublicAppConfig = createDefaultPublicConfig();
@@ -61,12 +61,10 @@ export default function App() {
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() => isAdminPath());
   const [bundle, setBundle] = useState<UserAccountBundle | null>(null);
   const [appConfig, setAppConfig] = useState<PublicAppConfig>(DEFAULT_PUBLIC_CONFIG);
+  const [liveFeed, setLiveFeed] = useState<LiveFeedItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<TabKey>('home');
-  const [productsSubTab, setProductsSubTab] = useState<'catalog' | 'active'>('catalog');
   const [subPage, setSubPage] = useState<SubPage>(null);
-  const [selectedPlan, setSelectedPlan] = useState<VipPlan | null>(null);
-  const [claimingId, setClaimingId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [showTelegramPopup, setShowTelegramPopup] = useState(true);
@@ -81,26 +79,30 @@ export default function App() {
     window.location.hash.startsWith('#/register') ||
     searchParams.get('mode') === 'register';
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => {
       setToast((current) => (current === msg ? null : current));
     }, 3500);
-  };
+  }, []);
 
   // Sync browser page title dynamically with admin siteName setting
   useEffect(() => {
     if (appConfig.siteName) {
-      document.title = `${appConfig.siteName} — VIP Investment Platform`;
+      document.title = `${appConfig.siteName} — Automated Bot Earning Platform`;
     }
   }, [appConfig.siteName]);
 
   const refreshLiveData = useCallback(async () => {
     try {
-      const cfg = await fetchAppConfig();
-      setAppConfig(cfg);
+      const [cfg, feed] = await Promise.all([
+        fetchAppConfig().catch(() => null),
+        fetchLiveActivityFeed().catch(() => null),
+      ]);
+      if (cfg) setAppConfig(cfg);
+      if (feed) setLiveFeed(feed);
     } catch {
-      // Keep current config on transient errors
+      // Keep current state on transient errors
     }
 
     if (getStoredToken()) {
@@ -123,14 +125,18 @@ export default function App() {
     };
   }, []);
 
-  // Initial load: fetch config & restore account session cleanly
+  // Initial load: fetch config, live feed & restore account session cleanly
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const cfg = await fetchAppConfig().catch(() => DEFAULT_PUBLIC_CONFIG);
+        const [cfg, feed] = await Promise.all([
+          fetchAppConfig().catch(() => DEFAULT_PUBLIC_CONFIG),
+          fetchLiveActivityFeed().catch(() => []),
+        ]);
         if (!active) return;
         setAppConfig(cfg);
+        setLiveFeed(feed);
 
         if (getStoredToken()) {
           try {
@@ -239,49 +245,28 @@ export default function App() {
     setActiveTab('home');
     setShowTelegramPopup(true);
     showToast(
-      `Registration successful! ${appConfig.registrationBonus} BDT bonus added to your account.`
+      `Registration successful! ${appConfig.registrationBonus} BDT bonus added to your Main Wallet.`
     );
   };
 
-  const handleSelectPlan = (plan: VipPlan) => {
-    if (!bundle) {
-      setSubPage('auth');
-      return;
-    }
-    setSelectedPlan(plan);
-  };
-
-  const handleConfirmPlan = async (planId: string) => {
-    const catalog =
-      Array.isArray(appConfig.vipPlans) && appConfig.vipPlans.length > 0
-        ? appConfig.vipPlans
-        : VIP_PLANS;
-    const matchedPlan = catalog.find((p) => p.id === planId);
-    if (!matchedPlan) {
-      throw new Error('Selected VIP plan was not found.');
-    }
-
-    const next = await buyVipPlan(planId);
+  const handleTransferToBot = async (amount: number) => {
+    const next = await transferToBotWallet(amount);
     setBundle(next);
-    setSelectedPlan(null);
-    setProductsSubTab('active');
-    setActiveTab('products');
-    setSubPage(null);
-    showToast('VIP plan activated! Check your 24-hour reminder in My Products.');
+    showToast(
+      `BDT ${amount.toLocaleString('en-US')} transferred to Bot Wallet. 24-hour reminder started!`
+    );
   };
 
-  const handleClaimIncome = async (productId: string) => {
-    setClaimingId(productId);
+  const handleAutoSettleBot = useCallback(async () => {
     try {
-      const next = await claimDailyProductIncome(productId);
+      const next = await settleBotWallet();
       setBundle(next);
-      showToast('Daily income added to your withdrawal balance.');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not claim daily income.');
-    } finally {
-      setClaimingId(null);
+      void refreshLiveData();
+      showToast('24-hour Bot cycle completed! 2x profit added to your Main Wallet.');
+    } catch {
+      // Ignore if already settled
     }
-  };
+  }, [refreshLiveData, showToast]);
 
   const handleRefreshBalance = async () => {
     const next = await fetchSession();
@@ -297,12 +282,14 @@ export default function App() {
   }) => {
     const next = await submitRecharge(payload);
     setBundle(next);
-    showToast('Deposit request submitted. Balance will update after admin confirmation.');
+    void refreshLiveData();
+    showToast('Deposit request submitted. Main Wallet will update after admin confirmation.');
   };
 
   const handleWithdrawSubmit = async (payload: { amount: number; password: string }) => {
     const next = await submitWithdraw(payload);
     setBundle(next);
+    void refreshLiveData();
     setSubPage('records');
     showToast(`Withdrawal request for BDT ${payload.amount.toLocaleString('en-US')} submitted.`);
   };
@@ -320,7 +307,7 @@ export default function App() {
   const handleClaimSalary = async () => {
     const next = await claimDailySalary();
     setBundle(next);
-    showToast('Daily salary bonus added to your withdrawal balance.');
+    showToast('Daily salary bonus added to your Main Wallet.');
   };
 
   const handleRedeemGift = async (code: string) => {
@@ -381,7 +368,6 @@ export default function App() {
   }
 
   const safeTransactions = Array.isArray(bundle.transactions) ? bundle.transactions : [];
-  const safeProducts = Array.isArray(bundle.products) ? bundle.products : [];
   const safeTeam = Array.isArray(bundle.team) ? bundle.team : [];
   const safeRedeemedCodes = Array.isArray(bundle.user.redeemedCodes)
     ? bundle.user.redeemedCodes
@@ -412,13 +398,8 @@ export default function App() {
         ) : subPage === 'withdraw' ? (
           <WithdrawView
             user={bundle.user}
-            products={safeProducts}
             requirePassword={true}
             onBack={() => setSubPage(null)}
-            onGoToPlans={() => {
-              setSubPage(null);
-              setActiveTab('home');
-            }}
             onGoToBankCard={() => setSubPage('bank-card')}
             onSubmit={handleWithdrawSubmit}
           />
@@ -436,23 +417,32 @@ export default function App() {
           />
         ) : subPage === 'records' ? (
           <PaymentRecordView transactions={safeTransactions} onBack={() => setSubPage(null)} />
+        ) : subPage === 'support' ? (
+          <LiveChatView
+            user={bundle.user}
+            siteName={appConfig.siteName}
+            supportUrl={appConfig.supportUrl}
+            telegramGroupUrl={appConfig.telegramGroupUrl}
+            onBack={() => setSubPage(null)}
+          />
         ) : activeTab === 'home' ? (
           <HomeView
-            plans={appConfig.vipPlans}
             banners={appConfig.heroBanners}
-            onSelectPlan={handleSelectPlan}
+            liveFeed={liveFeed}
             onOpenRecharge={() => setSubPage('recharge')}
             onOpenWithdraw={() => setSubPage('withdraw')}
+            onOpenEarning={() => handleSelectTab('earning')}
+            onOpenTeam={() => handleSelectTab('team')}
             onOpenSupport={() => setSubPage('support')}
           />
-        ) : activeTab === 'products' ? (
-          <ProductsView
-            plans={appConfig.vipPlans}
-            products={safeProducts}
-            onClaimIncome={handleClaimIncome}
-            onSelectPlan={handleSelectPlan}
-            claimingId={claimingId}
-            defaultTab={productsSubTab}
+        ) : activeTab === 'earning' ? (
+          <EarningView
+            user={bundle.user}
+            transactions={safeTransactions}
+            onTransferToBot={handleTransferToBot}
+            onAutoSettleBot={handleAutoSettleBot}
+            onOpenRecharge={() => setSubPage('recharge')}
+            onOpenWithdraw={() => setSubPage('withdraw')}
           />
         ) : activeTab === 'team' ? (
           <TeamView user={bundle.user} team={safeTeam} />
@@ -461,10 +451,7 @@ export default function App() {
             user={bundle.user}
             team={safeTeam}
             onOpenSubPage={(page) => setSubPage(page)}
-            onOpenProducts={() => {
-              setProductsSubTab('active');
-              handleSelectTab('products');
-            }}
+            onOpenEarning={() => handleSelectTab('earning')}
             onSignOut={handleSignOut}
           />
         )}
@@ -490,19 +477,6 @@ export default function App() {
         />
       )}
 
-      {selectedPlan && (
-        <PlanConfirmModal
-          plan={selectedPlan}
-          rechargeBalance={bundle.user.rechargeBalance}
-          onClose={() => setSelectedPlan(null)}
-          onConfirm={handleConfirmPlan}
-          onGoToRecharge={() => {
-            setSelectedPlan(null);
-            setSubPage('recharge');
-          }}
-        />
-      )}
-
       {subPage === 'salary' && (
         <DailySalaryModal
           user={bundle.user}
@@ -517,14 +491,6 @@ export default function App() {
           redeemedCodes={safeRedeemedCodes}
           onClose={() => setSubPage(null)}
           onRedeem={handleRedeemGift}
-        />
-      )}
-
-      {subPage === 'support' && (
-        <CustomerServiceModal
-          telegramGroupUrl={appConfig.telegramGroupUrl}
-          supportUrl={appConfig.supportUrl}
-          onClose={() => setSubPage(null)}
         />
       )}
 

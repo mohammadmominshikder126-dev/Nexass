@@ -1,6 +1,5 @@
 import {
   BarChart3,
-  Car,
   ChevronRight,
   CreditCard,
   FileText,
@@ -8,6 +7,7 @@ import {
   Headphones,
   LogOut,
   Star,
+  TrendingUp,
 } from 'lucide-react';
 import type { SubPage, TeamMember, UserProfile } from '../types';
 
@@ -15,7 +15,7 @@ interface ProfileViewProps {
   user: UserProfile;
   team: TeamMember[];
   onOpenSubPage: (page: SubPage) => void;
-  onOpenProducts: () => void;
+  onOpenEarning: () => void;
   onSignOut: () => void;
 }
 
@@ -23,14 +23,14 @@ export function ProfileView({
   user,
   team,
   onOpenSubPage,
-  onOpenProducts,
+  onOpenEarning,
   onSignOut,
 }: ProfileViewProps) {
   const levelStats = ([1, 2, 3] as const).map((lvl) => {
     const members = team.filter((m) => m.level === lvl);
     const validCount = members.filter((m) => m.validVip).length;
     const earnings = members.reduce((sum, m) => sum + m.commissionEarned, 0);
-    const rate = lvl === 1 ? '25%' : lvl === 2 ? '2%' : '1%';
+    const rate = lvl === 1 ? '10%' : lvl === 2 ? '5%' : '2%';
     return { level: lvl, rate, validCount, earnings };
   });
 
@@ -45,9 +45,11 @@ export function ProfileView({
     { key: 'support', label: 'Customer Service', icon: Headphones, iconColor: 'text-cyan-400' },
   ];
 
+  const botActive = Number(user.botBalance || 0) > 0;
+
   return (
     <div className="max-w-2xl mx-auto space-y-4">
-      {/* Top Phone Header + Circular Car Button */}
+      {/* Top Phone Header + Circular Earning Button */}
       <div className="flex items-center justify-between gap-4 pt-1">
         <div>
           <p className="font-mono text-xl sm:text-2xl font-bold text-white tracking-tight">
@@ -58,27 +60,35 @@ export function ProfileView({
 
         <button
           type="button"
-          onClick={onOpenProducts}
-          aria-label="My Products"
-          className="w-11 h-11 rounded-full bg-[#111A2E] border border-slate-700 text-white flex items-center justify-center hover:bg-slate-800 transition-colors shrink-0"
+          onClick={onOpenEarning}
+          aria-label="Earning & Bot Wallet"
+          className="w-11 h-11 rounded-full bg-[#111A2E] border border-slate-700 text-sky-400 flex items-center justify-center hover:bg-slate-800 transition-colors shrink-0"
         >
-          <Car className="w-5 h-5" />
+          <TrendingUp className="w-5 h-5" />
         </button>
       </div>
 
-      {/* White Dual Balance Card */}
+      {/* White Dual Wallet Card: Main Wallet & Bot Wallet */}
       <section className="bg-white text-slate-900 rounded-2xl grid grid-cols-2 divide-x divide-slate-200">
         <div className="p-4 sm:p-5 text-center">
           <p className="font-mono text-lg sm:text-xl font-bold text-slate-950 tabular-nums">
             BDT {user.rechargeBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
           </p>
-          <p className="text-xs text-slate-500 mt-0.5">Recharge Balance</p>
+          <p className="text-xs text-slate-500 mt-0.5">Main Wallet</p>
+          {user.lastBotProfit > 0 && (
+            <p className="text-[10px] font-mono font-semibold text-emerald-600 mt-1">
+              +BDT {user.lastBotProfit.toLocaleString('en-US', { minimumFractionDigits: 2 })} last profit
+            </p>
+          )}
         </div>
         <div className="p-4 sm:p-5 text-center">
           <p className="font-mono text-lg sm:text-xl font-bold text-slate-950 tabular-nums">
-            BDT {user.withdrawalBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+            BDT {Number(user.botBalance || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
           </p>
-          <p className="text-xs text-slate-500 mt-0.5">Withdrawal Balance</p>
+          <p className="text-xs text-slate-500 mt-0.5">Bot Wallet</p>
+          <p className="text-[10px] font-medium text-blue-600 mt-1">
+            {botActive ? '24h Cycle Running (2x)' : 'Ready for Transfer'}
+          </p>
         </div>
       </section>
 

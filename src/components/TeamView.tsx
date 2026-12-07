@@ -27,7 +27,7 @@ export function TeamView({ user, team }: TeamViewProps) {
     const members = team.filter((m) => m.level === lvl);
     const validCount = members.filter((m) => m.validVip).length;
     const earnings = members.reduce((sum, m) => sum + m.commissionEarned, 0);
-    const rate = lvl === 1 ? '25%' : lvl === 2 ? '2%' : '1%';
+    const rate = lvl === 1 ? '10%' : lvl === 2 ? '5%' : '2%';
     return { level: lvl, rate, validCount, totalCount: members.length, earnings };
   });
 
@@ -42,7 +42,7 @@ export function TeamView({ user, team }: TeamViewProps) {
           My Team &amp; Referrals
         </h1>
         <p className="text-xs sm:text-sm text-slate-400">
-          Invite friends and earn VIP investment commissions up to 3 referral levels.
+          Invite friends and earn 10%, 5%, and 2% deposit commissions across 3 referral levels.
         </p>
       </div>
 
@@ -169,7 +169,7 @@ export function TeamView({ user, team }: TeamViewProps) {
                   <p className="font-mono text-sm font-medium text-white">{member.phone}</p>
                   <p className="text-xs text-slate-400 mt-0.5">
                     Level {member.level} · Joined {new Date(member.joinedAt).toLocaleDateString('en-GB')} ·{' '}
-                    {member.validVip ? 'VIP Active' : 'Plan Pending'}
+                    {member.validVip ? 'Active Member' : 'Pending Deposit'}
                   </p>
                 </div>
                 <div className="text-right shrink-0">

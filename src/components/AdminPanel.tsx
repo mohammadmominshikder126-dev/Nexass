@@ -23,23 +23,18 @@ import {
   adminLogin,
   adminRejectDeposit,
   adminRejectWithdraw,
-  adminSavePlans,
   adminSaveSettings,
   clearStoredAdminKey,
   fetchAdminOverview,
   getStoredAdminKey,
   isExpressBackendActive,
 } from '../api';
-import {
-  DEFAULT_HERO_BANNERS,
-  VIP_PLANS,
-} from '../data/plans';
+import { DEFAULT_HERO_BANNERS } from '../data/plans';
 import { subscribeDemoSync } from '../demoFallback';
 import type {
   AdminOverviewData,
   HeroBanner,
   PublicAppConfig,
-  VipPlan,
 } from '../types';
 
 const PRESET_CAR_IMAGES = [
@@ -54,7 +49,6 @@ type AdminTab =
   | 'deposits'
   | 'users'
   | 'withdrawals'
-  | 'plans'
   | 'branding'
   | 'payments'
   | 'settings';
@@ -79,13 +73,13 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
     name: string;
     action: 'add' | 'deduct';
   } | null>(null);
-  const [adjustWallet, setAdjustWallet] = useState<'recharge' | 'withdrawal'>('recharge');
+  const [adjustWallet, setAdjustWallet] = useState<'main' | 'bot'>('main');
   const [adjustAmount, setAdjustAmount] = useState('');
   const [adjustReason, setAdjustReason] = useState('');
   const [adjustSaving, setAdjustSaving] = useState(false);
 
   // Payment Numbers Form
-  const [newMethod, setNewMethod] = useState<'bKash' | 'Nagad' | 'USDT'>('bKash');
+  const [newMethod, setNewMethod] = useState<'bKash' | 'Nagad'>('bKash');
   const [newChannel, setNewChannel] = useState('GOPAY-BK');
   const [newNumber, setNewNumber] = useState('');
   const [newTypeLabel, setNewTypeLabel] = useState('Personal (Send Money)');
@@ -105,20 +99,6 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
   const [regBonus, setRegBonus] = useState(150);
   const [savingSettings, setSavingSettings] = useState(false);
 
-  // VIP Plans State + Add New Plan Form
-  const [editablePlans, setEditablePlans] = useState<VipPlan[]>(() =>
-    VIP_PLANS.map((p) => ({ ...p }))
-  );
-  const [savingPlans, setSavingPlans] = useState(false);
-  const [showAddPlan, setShowAddPlan] = useState(false);
-  const [newPlanTier, setNewPlanTier] = useState('');
-  const [newPlanModel, setNewPlanModel] = useState('');
-  const [newPlanPrice, setNewPlanPrice] = useState('1000');
-  const [newPlanDaily, setNewPlanDaily] = useState('200');
-  const [newPlanDays, setNewPlanDays] = useState('30');
-  const [newPlanCategory, setNewPlanCategory] = useState<VipPlan['category']>('Starter');
-  const [newPlanImage, setNewPlanImage] = useState(PRESET_CAR_IMAGES[0].url);
-
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast((c) => (c === msg ? null : c)), 3500);
@@ -136,9 +116,6 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
     setSupUrl(cfg.supportUrl);
     setNoticeText(cfg.welcomeNotice);
     setRegBonus(cfg.registrationBonus);
-    if (Array.isArray(cfg.vipPlans) && cfg.vipPlans.length > 0) {
-      setEditablePlans(cfg.vipPlans.map((p) => ({ ...p })));
-    }
   }, []);
 
   const loadOverview = useCallback(async () => {
@@ -353,7 +330,7 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
       {
         id: `banner_${Date.now()}`,
         title: 'New VIP Campaign\nStart Earning Daily',
-        subtitle: 'Instant automated payouts across bKash, Nagad & USDT',
+        subtitle: 'Instant automated payouts across bKash and Nagad',
         imageUrl: PRESET_CAR_IMAGES[prev.length % PRESET_CAR_IMAGES.length].url,
       },
     ]);
@@ -373,107 +350,6 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
       return;
     }
     setHeroBanners((prev) => prev.filter((b) => b.id !== id));
-  };
-
-  const updatePlanTextField = (
-    planId: string,
-    field: 'tier' | 'modelName' | 'image' | 'category',
-    value: string
-  ) => {
-    setEditablePlans((prev) =>
-      prev.map((p) => {
-        if (p.id !== planId) return p;
-        if (field === 'category') {
-          return { ...p, category: value as VipPlan['category'] };
-        }
-        return { ...p, [field]: value };
-      })
-    );
-  };
-
-  const updatePlanNumericField = (
-    planId: string,
-    field: 'price' | 'dailyIncome' | 'validityDays' | 'totalIncome',
-    rawValue: number
-  ) => {
-    setEditablePlans((prev) =>
-      prev.map((p) => {
-        if (p.id !== planId) return p;
-        const val = Number.isFinite(rawValue) ? rawValue : 0;
-        if (field === 'price') {
-          return { ...p, price: Math.max(1, val) };
-        }
-        if (field === 'dailyIncome') {
-          const nextDaily = Math.max(1, val);
-          return {
-            ...p,
-            dailyIncome: nextDaily,
-            totalIncome: Number((nextDaily * p.validityDays).toFixed(2)),
-          };
-        }
-        if (field === 'validityDays') {
-          const nextDays = Math.min(365, Math.max(1, Math.round(val)));
-          return {
-            ...p,
-            validityDays: nextDays,
-            totalIncome: Number((p.dailyIncome * nextDays).toFixed(2)),
-          };
-        }
-        return { ...p, totalIncome: Math.max(1, val) };
-      })
-    );
-  };
-
-  const handleSavePlans = async (plansToSave: VipPlan[] = editablePlans) => {
-    setSavingPlans(true);
-    try {
-      await adminSavePlans(plansToSave);
-      await loadOverview();
-      showToast('VIP plans, prices, income & validity published live!');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to save VIP plans.');
-    } finally {
-      setSavingPlans(false);
-    }
-  };
-
-  const handleAddNewPlan = async (e: FormEvent) => {
-    e.preventDefault();
-    const price = Math.max(1, Number(newPlanPrice) || 0);
-    const dailyIncome = Math.max(1, Number(newPlanDaily) || 0);
-    const validityDays = Math.min(365, Math.max(1, Math.round(Number(newPlanDays) || 30)));
-    const tier = newPlanTier.trim() || `VIP ${editablePlans.length + 1}`;
-    const modelName = newPlanModel.trim() || 'Executive Edition';
-    const image = newPlanImage.trim() || PRESET_CAR_IMAGES[0].url;
-
-    const created: VipPlan = {
-      id: `vip-${Date.now()}`,
-      tier,
-      modelName,
-      price,
-      dailyIncome,
-      totalIncome: Number((dailyIncome * validityDays).toFixed(2)),
-      validityDays,
-      image,
-      category: newPlanCategory,
-    };
-
-    const nextPlans = [...editablePlans, created];
-    setEditablePlans(nextPlans);
-    setShowAddPlan(false);
-    setNewPlanTier('');
-    setNewPlanModel('');
-    await handleSavePlans(nextPlans);
-  };
-
-  const handleDeletePlan = async (planId: string) => {
-    if (editablePlans.length <= 1) {
-      showToast('At least 1 VIP plan must remain active.');
-      return;
-    }
-    const nextPlans = editablePlans.filter((p) => p.id !== planId);
-    setEditablePlans(nextPlans);
-    await handleSavePlans(nextPlans);
   };
 
   // =========================================================================
@@ -514,8 +390,8 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
           </div>
 
           <div className="p-3.5 rounded-2xl bg-slate-100 border border-slate-200 text-xs text-slate-700 leading-relaxed">
-            Enter your admin passcode to manage VIP plans, prices, banners, branding, deposits, and
-            withdrawals.
+            Enter your admin passcode to manage user wallets, Bot balances, banners, branding,
+            deposits, and withdrawals.
           </div>
 
           {authError && (
@@ -611,7 +487,7 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
               {data?.totalUsers ?? 0}
             </p>
             <p className="text-[11px] text-sky-400 mt-0.5">
-              Active Investors: {data?.totalActiveInvestors ?? 0}
+              Active Bot Wallets: {data?.totalActiveInvestors ?? 0}
             </p>
           </div>
 
@@ -644,9 +520,8 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
           {(
             [
               { key: 'deposits', label: `Deposits (${data?.pendingDepositCount ?? 0})` },
-              { key: 'users', label: `Users & Balances (${data?.totalUsers ?? 0})` },
+              { key: 'users', label: `Users & Wallets (${data?.totalUsers ?? 0})` },
               { key: 'withdrawals', label: `Withdrawals (${data?.pendingWithdrawCount ?? 0})` },
-              { key: 'plans', label: `VIP Plans (${editablePlans.length})` },
               { key: 'branding', label: `Banners & Branding` },
               { key: 'payments', label: 'Payment Numbers' },
               { key: 'settings', label: 'Settings' },
@@ -803,16 +678,15 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
                         <span className="text-xs font-mono text-sky-400">· {u.referralCode}</span>
                       </div>
                       <p className="text-xs text-slate-400">
-                        Recharge:{' '}
+                        Main Wallet:{' '}
                         <strong className="text-white font-mono">
                           BDT {u.rechargeBalance.toLocaleString('en-US')}
                         </strong>{' '}
-                        · Withdrawal:{' '}
-                        <strong className="text-white font-mono">
-                          BDT {u.withdrawalBalance.toLocaleString('en-US')}
+                        · Bot Wallet:{' '}
+                        <strong className="text-sky-400 font-mono">
+                          BDT {Number(u.botBalance || 0).toLocaleString('en-US')}
                         </strong>{' '}
-                        · Plans: <strong className="text-white font-mono">{u.productCount}</strong> ·
-                        Bank:{' '}
+                        · Bank:{' '}
                         {u.bankCardVerified
                           ? `${u.bankName} (${u.bankAccountNumber})`
                           : 'Not configured'}
@@ -949,377 +823,7 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
           </section>
         )}
 
-        {/* TAB 4: VIP PLANS ADD / EDIT / DELETE / IMAGE CONTROLS */}
-        {tab === 'plans' && (
-          <section className="space-y-4">
-            <div className="rounded-2xl bg-[#101A30] border border-slate-800 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="font-display text-base font-bold text-white">
-                  VIP Investment Plans Control
-                </h2>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Add, edit, or delete VIP plans, prices, daily income, validity days, and images.
-                  Saved changes sync immediately across all users and browsers.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setShowAddPlan((v) => !v)}
-                  className="min-h-[40px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5"
-                >
-                  <Plus className="w-4 h-4" />
-                  Add New Plan
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const defaults = VIP_PLANS.map((p) => ({ ...p }));
-                    setEditablePlans(defaults);
-                    showToast('Default plans loaded — click Save All Plans to publish.');
-                  }}
-                  className="min-h-[40px] px-3.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-300 text-xs font-semibold hover:bg-slate-800"
-                >
-                  Reset Defaults
-                </button>
-                <button
-                  type="button"
-                  disabled={savingPlans}
-                  onClick={() => void handleSavePlans()}
-                  className="min-h-[40px] px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs sm:text-sm font-semibold disabled:opacity-60"
-                >
-                  {savingPlans ? 'Saving...' : 'Save All Plans'}
-                </button>
-              </div>
-            </div>
-
-            {showAddPlan && (
-              <form
-                onSubmit={handleAddNewPlan}
-                className="rounded-2xl bg-[#101A30] border border-sky-500/40 p-5 space-y-4"
-              >
-                <div className="flex items-center justify-between">
-                  <h3 className="font-display text-sm sm:text-base font-bold text-white">
-                    Create New VIP Plan
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => setShowAddPlan(false)}
-                    className="w-8 h-8 rounded-lg bg-slate-900 text-slate-400 hover:text-white flex items-center justify-center"
-                    aria-label="Close"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs text-slate-400 mb-1">Tier Title</label>
-                    <input
-                      type="text"
-                      required
-                      value={newPlanTier}
-                      onChange={(e) => setNewPlanTier(e.target.value)}
-                      placeholder="e.g. VIP 7"
-                      className="w-full min-h-[40px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-400 mb-1">Model Name</label>
-                    <input
-                      type="text"
-                      required
-                      value={newPlanModel}
-                      onChange={(e) => setNewPlanModel(e.target.value)}
-                      placeholder="e.g. Bugatti Tourbillon"
-                      className="w-full min-h-[40px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-400 mb-1">Category</label>
-                    <select
-                      value={newPlanCategory}
-                      onChange={(e) => setNewPlanCategory(e.target.value as VipPlan['category'])}
-                      className="w-full min-h-[40px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
-                    >
-                      <option value="Starter">Starter</option>
-                      <option value="Performance">Performance</option>
-                      <option value="Prototype">Prototype</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs text-slate-400 mb-1">Price (BDT)</label>
-                    <input
-                      type="number"
-                      min={1}
-                      required
-                      value={newPlanPrice}
-                      onChange={(e) => setNewPlanPrice(e.target.value)}
-                      className="w-full min-h-[40px] px-3 rounded-xl bg-slate-950 border border-slate-700 font-mono text-sm text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-400 mb-1">Daily Income (BDT)</label>
-                    <input
-                      type="number"
-                      min={1}
-                      required
-                      value={newPlanDaily}
-                      onChange={(e) => setNewPlanDaily(e.target.value)}
-                      className="w-full min-h-[40px] px-3 rounded-xl bg-slate-950 border border-slate-700 font-mono text-sm text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-400 mb-1">Validity (Days)</label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={365}
-                      required
-                      value={newPlanDays}
-                      onChange={(e) => setNewPlanDays(e.target.value)}
-                      className="w-full min-h-[40px] px-3 rounded-xl bg-slate-950 border border-slate-700 font-mono text-sm text-white"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="block text-xs text-slate-400">Plan Image URL</label>
-                  <input
-                    type="text"
-                    required
-                    value={newPlanImage}
-                    onChange={(e) => setNewPlanImage(e.target.value)}
-                    placeholder="https://... or /src/assets/images/..."
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-white"
-                  />
-                  <div className="flex flex-wrap gap-1.5">
-                    {PRESET_CAR_IMAGES.map((preset) => (
-                      <button
-                        key={preset.url}
-                        type="button"
-                        onClick={() => setNewPlanImage(preset.url)}
-                        className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] text-slate-300 hover:border-sky-500"
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={savingPlans}
-                  className="min-h-[44px] px-6 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold"
-                >
-                  {savingPlans ? 'Publishing...' : 'Add & Publish Plan'}
-                </button>
-              </form>
-            )}
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {editablePlans.map((plan) => (
-                <div
-                  key={plan.id}
-                  className="rounded-2xl bg-[#101A30] border border-slate-800 p-4 sm:p-5 space-y-4"
-                >
-                  <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-800">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <img
-                        src={plan.image}
-                        alt={plan.modelName}
-                        className="w-16 h-11 rounded-lg object-cover border border-slate-700 shrink-0"
-                      />
-                      <div className="min-w-0 space-y-1">
-                        <input
-                          type="text"
-                          value={plan.tier}
-                          onChange={(e) => updatePlanTextField(plan.id, 'tier', e.target.value)}
-                          aria-label="Tier name"
-                          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 font-display text-xs sm:text-sm font-bold text-white"
-                        />
-                        <input
-                          type="text"
-                          value={plan.modelName}
-                          onChange={(e) =>
-                            updatePlanTextField(plan.id, 'modelName', e.target.value)
-                          }
-                          aria-label="Model name"
-                          className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-0.5 text-[11px] text-slate-300"
-                        />
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        disabled={savingPlans}
-                        onClick={() => void handleSavePlans()}
-                        className="min-h-[34px] px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold disabled:opacity-60"
-                      >
-                        Save
-                      </button>
-                      <button
-                        type="button"
-                        disabled={savingPlans}
-                        onClick={() => void handleDeletePlan(plan.id)}
-                        aria-label={`Delete ${plan.tier}`}
-                        className="min-h-[34px] min-w-[34px] rounded-lg bg-rose-600/20 border border-rose-500/40 text-rose-300 hover:bg-rose-600/30 flex items-center justify-center"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                      Plan Image URL
-                    </label>
-                    <input
-                      type="text"
-                      value={plan.image}
-                      onChange={(e) => updatePlanTextField(plan.id, 'image', e.target.value)}
-                      placeholder="https://... or /src/assets/images/..."
-                      className="w-full min-h-[36px] px-3 rounded-xl bg-slate-950 border border-slate-700 font-mono text-[11px] text-slate-200"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                        Plan Price (BDT)
-                      </label>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          aria-label={`Decrease ${plan.tier} price`}
-                          onClick={() => updatePlanNumericField(plan.id, 'price', plan.price - 100)}
-                          className="min-h-[40px] min-w-[38px] rounded-xl bg-slate-900 border border-slate-700 text-slate-200 hover:bg-slate-800 flex items-center justify-center"
-                        >
-                          <Minus className="w-3.5 h-3.5" />
-                        </button>
-                        <input
-                          type="number"
-                          min={1}
-                          step="any"
-                          value={plan.price}
-                          onChange={(e) =>
-                            updatePlanNumericField(plan.id, 'price', Number(e.target.value))
-                          }
-                          className="w-full min-h-[40px] px-3 rounded-xl bg-slate-950 border border-slate-700 font-mono text-sm font-bold text-white text-center"
-                        />
-                        <button
-                          type="button"
-                          aria-label={`Increase ${plan.tier} price`}
-                          onClick={() => updatePlanNumericField(plan.id, 'price', plan.price + 100)}
-                          className="min-h-[40px] min-w-[38px] rounded-xl bg-slate-900 border border-slate-700 text-slate-200 hover:bg-slate-800 flex items-center justify-center"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                        Daily Income (BDT)
-                      </label>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          aria-label={`Decrease ${plan.tier} daily income`}
-                          onClick={() =>
-                            updatePlanNumericField(plan.id, 'dailyIncome', plan.dailyIncome - 10)
-                          }
-                          className="min-h-[40px] min-w-[38px] rounded-xl bg-slate-900 border border-slate-700 text-slate-200 hover:bg-slate-800 flex items-center justify-center"
-                        >
-                          <Minus className="w-3.5 h-3.5" />
-                        </button>
-                        <input
-                          type="number"
-                          min={1}
-                          step="any"
-                          value={plan.dailyIncome}
-                          onChange={(e) =>
-                            updatePlanNumericField(plan.id, 'dailyIncome', Number(e.target.value))
-                          }
-                          className="w-full min-h-[40px] px-3 rounded-xl bg-slate-950 border border-slate-700 font-mono text-sm font-bold text-emerald-400 text-center"
-                        />
-                        <button
-                          type="button"
-                          aria-label={`Increase ${plan.tier} daily income`}
-                          onClick={() =>
-                            updatePlanNumericField(plan.id, 'dailyIncome', plan.dailyIncome + 10)
-                          }
-                          className="min-h-[40px] min-w-[38px] rounded-xl bg-slate-900 border border-slate-700 text-slate-200 hover:bg-slate-800 flex items-center justify-center"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                        Validity (Days)
-                      </label>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          aria-label={`Decrease ${plan.tier} validity`}
-                          onClick={() =>
-                            updatePlanNumericField(plan.id, 'validityDays', plan.validityDays - 1)
-                          }
-                          className="min-h-[40px] min-w-[38px] rounded-xl bg-slate-900 border border-slate-700 text-slate-200 hover:bg-slate-800 flex items-center justify-center"
-                        >
-                          <Minus className="w-3.5 h-3.5" />
-                        </button>
-                        <input
-                          type="number"
-                          min={1}
-                          max={365}
-                          value={plan.validityDays}
-                          onChange={(e) =>
-                            updatePlanNumericField(plan.id, 'validityDays', Number(e.target.value))
-                          }
-                          className="w-full min-h-[40px] px-3 rounded-xl bg-slate-950 border border-slate-700 font-mono text-sm font-bold text-sky-400 text-center"
-                        />
-                        <button
-                          type="button"
-                          aria-label={`Increase ${plan.tier} validity`}
-                          onClick={() =>
-                            updatePlanNumericField(plan.id, 'validityDays', plan.validityDays + 1)
-                          }
-                          className="min-h-[40px] min-w-[38px] rounded-xl bg-slate-900 border border-slate-700 text-slate-200 hover:bg-slate-800 flex items-center justify-center"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                        Total Income (BDT)
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        step="any"
-                        value={plan.totalIncome}
-                        onChange={(e) =>
-                          updatePlanNumericField(plan.id, 'totalIncome', Number(e.target.value))
-                        }
-                        className="w-full min-h-[40px] px-3 rounded-xl bg-slate-950 border border-slate-700 font-mono text-sm font-bold text-amber-400 text-center"
-                      />
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* TAB 5: BANNERS, WEBSITE NAME & LOGO */}
+        {/* TAB 4: BANNERS, WEBSITE NAME & LOGO */}
         {tab === 'branding' && (
           <section className="space-y-5">
             <form
@@ -1489,16 +993,14 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
             >
               <h2 className="font-display text-base font-bold text-white">Add Payment Number</h2>
 
-              <div className="grid grid-cols-3 gap-2">
-                {(['bKash', 'Nagad', 'USDT'] as const).map((m) => (
+              <div className="grid grid-cols-2 gap-2">
+                {(['bKash', 'Nagad'] as const).map((m) => (
                   <button
                     key={m}
                     type="button"
                     onClick={() => {
                       setNewMethod(m);
-                      setNewChannel(
-                        m === 'bKash' ? 'GOPAY-BK' : m === 'Nagad' ? 'GOPAY-NG' : 'USDT-TRC20'
-                      );
+                      setNewChannel(m === 'bKash' ? 'GOPAY-BK' : 'GOPAY-NG');
                     }}
                     className={`min-h-[40px] rounded-xl text-xs font-semibold border ${
                       newMethod === m
@@ -1690,8 +1192,8 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
               <div className="grid grid-cols-2 gap-2">
                 {(
                   [
-                    { id: 'recharge', label: 'Recharge Wallet' },
-                    { id: 'withdrawal', label: 'Withdrawal Wallet' },
+                    { id: 'main', label: 'Main Wallet' },
+                    { id: 'bot', label: 'Bot Wallet' },
                   ] as const
                 ).map((w) => (
                   <button

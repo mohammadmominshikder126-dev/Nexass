@@ -1,4 +1,4 @@
-import { Bell, Car, Home, Menu, User, Users } from 'lucide-react';
+import { Bell, Home, Menu, TrendingUp, User, Users } from 'lucide-react';
 import type { TabKey } from '../types';
 import { BrandMark } from './BrandMark';
 
@@ -14,7 +14,7 @@ interface NavigationProps {
 
 const NAV_ITEMS: { key: TabKey; label: string; icon: typeof Home }[] = [
   { key: 'home', label: 'Home', icon: Home },
-  { key: 'products', label: 'My Products', icon: Car },
+  { key: 'earning', label: 'Earning', icon: TrendingUp },
   { key: 'team', label: 'My Team', icon: Users },
   { key: 'profile', label: 'Profile', icon: User },
 ];

@@ -6,7 +6,6 @@ import {
   ChevronLeft,
   Copy,
   CreditCard,
-  Gift,
   Heart,
   Lightbulb,
   PiggyBank,
@@ -19,7 +18,7 @@ import {
   ZoomIn,
   X,
 } from 'lucide-react';
-import type { PublicAppConfig, UserProduct, UserProfile } from '../types';
+import type { PublicAppConfig, UserProfile } from '../types';
 
 const NAGAD_LOGO = '/assets/aistudio/81e759a7c71b86deaf09d2c121cbb651__1__4d682aaf.jpg';
 const BKASH_LOGO = '/assets/aistudio/299572c85fd28ca7b86ccb6e62c19c56_22aa8331.jpg';
@@ -39,7 +38,7 @@ interface RechargeViewProps {
   }) => Promise<void>;
 }
 
-type GatewayMethodId = 'Nagad' | 'bKash' | 'USDT';
+type GatewayMethodId = 'Nagad' | 'bKash';
 
 interface ChannelOption {
   id: string;
@@ -63,10 +62,6 @@ const DEFAULT_CHANNELS: Record<GatewayMethodId, Omit<ChannelOption, 'agentNumber
     { id: 'PopoPay-PSNG', label: 'PopoPay-PSNG', rangeLabel: 'Limit: 300 - 25K', min: 300, max: 25000 },
     { id: 'OPPAY-NG', label: 'OPPAY-NG', rangeLabel: 'Limit: 300 - 30K', min: 300, max: 30000 },
     { id: 'SHPAY-NG', label: 'SHPAY-NG', rangeLabel: 'Limit: 300 - 50K', min: 300, max: 50000 },
-  ],
-  USDT: [
-    { id: 'USDT-TRC20', label: 'USDT-TRC20', rangeLabel: 'Limit: 300 - 100K (+2%)', min: 300, max: 100000 },
-    { id: 'USDT-BEP20', label: 'USDT-BEP20', rangeLabel: 'Limit: 300 - 100K (+2%)', min: 300, max: 100000 },
   ],
 };
 
@@ -96,11 +91,7 @@ export function RechargeView({
 
   const buildChannelsForMethod = (m: GatewayMethodId): ChannelOption[] => {
     const adminNumbers = (config?.paymentNumbers || []).filter((p) => p.method === m);
-    const fallbackNumber =
-      adminNumbers[0]?.number ||
-      (m === 'bKash' || m === 'Nagad'
-        ? '01964115795'
-        : 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE');
+    const fallbackNumber = adminNumbers[0]?.number || '01964115795';
 
     const baseChannels: ChannelOption[] = DEFAULT_CHANNELS[m].map((ch) => {
       const matchedAdmin = adminNumbers.find(
@@ -207,7 +198,7 @@ export function RechargeView({
         method,
         channel: selectedChannel.label,
         txId: cleanedTx,
-        bonusPct: method === 'USDT' ? 2 : 0,
+        bonusPct: 0,
       });
       setReceiptTxId(cleanedTx);
       setStep('receipt');
@@ -222,45 +213,23 @@ export function RechargeView({
   const themeGradient =
     method === 'bKash'
       ? 'from-[#E2136E] to-[#B80D58]'
-      : method === 'Nagad'
-      ? 'from-[#F15A22] to-[#DC2626]'
-      : 'from-[#0E9F6E] to-[#047857]';
+      : 'from-[#F15A22] to-[#DC2626]';
 
   // =========================================================================
   // PAGE 2: SEPARATE CASHIER GATEWAY PAGE
   // =========================================================================
   if (step === 'cashier') {
-    const isCrypto = method === 'USDT';
-    const cashierHeaderBg =
-      method === 'bKash'
-        ? 'bg-[#E2136E]'
-        : method === 'Nagad'
-        ? 'bg-[#F15A22]'
-        : 'bg-[#0A6B3B]';
-    const cashierAccentText =
-      method === 'bKash'
-        ? 'text-[#E2136E]'
-        : method === 'Nagad'
-        ? 'text-[#F15A22]'
-        : 'text-[#0A6B3B]';
+    const cashierHeaderBg = method === 'bKash' ? 'bg-[#E2136E]' : 'bg-[#F15A22]';
+    const cashierAccentText = method === 'bKash' ? 'text-[#E2136E]' : 'text-[#F15A22]';
     const cashierButtonBg =
       method === 'bKash'
         ? 'bg-[#E2136E] hover:bg-[#C20E5D]'
-        : method === 'Nagad'
-        ? 'bg-[#F15A22] hover:bg-[#D94A16]'
-        : 'bg-[#0A6B3B] hover:bg-[#08552F]';
-    const walletMethodTitle =
-      method === 'bKash'
-        ? 'bKash Send Money'
-        : method === 'Nagad'
-        ? 'Nagad Send Money'
-        : 'USDT Deposit (+2% Bonus)';
+        : 'bg-[#F15A22] hover:bg-[#D94A16]';
+    const walletMethodTitle = method === 'bKash' ? 'bKash Send Money' : 'Nagad Send Money';
     const walletInstruction =
       method === 'bKash'
         ? 'To send funds to this bKash Personal account, please use '
-        : method === 'Nagad'
-        ? 'To send funds to this Nagad Personal account, please use '
-        : 'Transfer the exact amount via ';
+        : 'To send funds to this Nagad Personal account, please use ';
 
     const guideItems = [
       { label: 'Send Money', icon: Send, color: 'text-[#E2136E]', highlight: true },
@@ -308,7 +277,7 @@ export function RechargeView({
                 BDT {amount.toLocaleString('en-US')}
               </p>
               <p className="text-xs sm:text-sm font-medium text-white/90 mt-0.5">
-                {isCrypto ? 'Send the exact amount only' : 'Send Money the exact amount only'}
+                Send Money the exact amount only
               </p>
             </div>
             <div className="text-right shrink-0">
@@ -339,14 +308,12 @@ export function RechargeView({
                     alt="bKash"
                     className="w-full h-full object-cover rounded-full"
                   />
-                ) : method === 'Nagad' ? (
+                ) : (
                   <img
                     src={NAGAD_LOGO}
                     alt="Nagad"
                     className="w-full h-full object-contain rounded-full"
                   />
-                ) : (
-                  <span className="text-[#0E9F6E] font-bold text-lg">₮</span>
                 )}
               </span>
               <div>
@@ -364,10 +331,7 @@ export function RechargeView({
               </p>
               <p className="text-xs sm:text-sm text-slate-800">
                 {walletInstruction}
-                <strong className="text-[#DC2626]">
-                  {isCrypto ? 'USDT Transfer' : 'Send Money'}
-                </strong>{' '}
-                to this wallet:
+                <strong className="text-[#DC2626]">Send Money</strong> to this wallet:
               </p>
 
               <div className="rounded-xl bg-[#F4F5F7] border border-slate-200 px-4 py-3 flex items-center justify-between gap-3">
@@ -387,51 +351,49 @@ export function RechargeView({
             </div>
 
             {/* Wallet Send Money Visual Guide */}
-            {!isCrypto && (
-              <div className="space-y-1.5">
-                <div
-                  onClick={() => setZoomGuide(true)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') setZoomGuide(true);
-                  }}
-                  className="relative rounded-2xl border border-slate-200 bg-white p-3 grid grid-cols-4 gap-2 cursor-pointer hover:border-slate-300 transition-colors"
-                >
-                  {guideItems.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <div
-                        key={item.label}
-                        className={`rounded-lg p-2 flex flex-col items-center justify-center gap-1 text-center ${
-                          item.highlight
-                            ? 'border-2 border-[#DC2626] bg-white shadow-xs'
-                            : 'bg-white opacity-75'
+            <div className="space-y-1.5">
+              <div
+                onClick={() => setZoomGuide(true)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') setZoomGuide(true);
+                }}
+                className="relative rounded-2xl border border-slate-200 bg-white p-3 grid grid-cols-4 gap-2 cursor-pointer hover:border-slate-300 transition-colors"
+              >
+                {guideItems.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <div
+                      key={item.label}
+                      className={`rounded-lg p-2 flex flex-col items-center justify-center gap-1 text-center ${
+                        item.highlight
+                          ? 'border-2 border-[#DC2626] bg-white shadow-xs'
+                          : 'bg-white opacity-75'
+                      }`}
+                    >
+                      <Icon className={`w-6 h-6 ${item.color}`} />
+                      <span
+                        className={`text-[10px] leading-tight ${
+                          item.highlight ? 'font-bold text-slate-900' : 'text-slate-600'
                         }`}
                       >
-                        <Icon className={`w-6 h-6 ${item.color}`} />
-                        <span
-                          className={`text-[10px] leading-tight ${
-                            item.highlight ? 'font-bold text-slate-900' : 'text-slate-600'
-                          }`}
-                        >
-                          {item.label}
-                        </span>
-                      </div>
-                    );
-                  })}
-                  <span className="absolute bottom-2 right-2 w-6 h-6 rounded-full bg-slate-600/80 text-white flex items-center justify-center">
-                    <ZoomIn className="w-3.5 h-3.5" />
-                  </span>
-                </div>
-                <p className="text-right text-[11px] text-slate-500">Tap to view step-by-step instructions</p>
+                        {item.label}
+                      </span>
+                    </div>
+                  );
+                })}
+                <span className="absolute bottom-2 right-2 w-6 h-6 rounded-full bg-slate-600/80 text-white flex items-center justify-center">
+                  <ZoomIn className="w-3.5 h-3.5" />
+                </span>
               </div>
-            )}
+              <p className="text-right text-[11px] text-slate-500">Tap to view step-by-step instructions</p>
+            </div>
 
             {/* Required TrxID Field */}
             <div className="space-y-2 pt-1">
               <label htmlFor="cashier-trxid" className="block text-xs sm:text-sm font-bold text-slate-950">
-                {isCrypto ? 'Enter Transaction Hash / TxID ' : 'Enter Send Money TrxID '}
+                Enter Send Money TrxID{' '}
                 <span className="text-[#DC2626]">(Required)</span>
               </label>
               <input
@@ -500,7 +462,6 @@ export function RechargeView({
   // STEP 3: PENDING ADMIN CONFIRMATION RECEIPT
   // =========================================================================
   if (step === 'receipt') {
-    const bonusAmount = method === 'USDT' ? Number(((amount * 2) / 100).toFixed(2)) : 0;
     return (
       <div className="max-w-lg mx-auto">
         <div className="bg-white text-slate-900 rounded-3xl border border-slate-200 p-6 space-y-5 text-center">
@@ -510,7 +471,7 @@ export function RechargeView({
           <div>
             <h1 className="font-display text-xl font-bold">Deposit Request Submitted</h1>
             <p className="text-xs text-slate-500 mt-1">
-              Your deposit request has been received. Your recharge balance will be credited once verified by admin.
+              Your deposit request has been received. Your Main Wallet balance will be credited once verified by admin.
             </p>
           </div>
 
@@ -527,14 +488,6 @@ export function RechargeView({
                 BDT {amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
               </dd>
             </div>
-            {bonusAmount > 0 && (
-              <div className="flex justify-between">
-                <dt className="text-slate-500">USDT +2% Bonus</dt>
-                <dd className="font-mono font-bold text-emerald-600 tabular-nums">
-                  +BDT {bonusAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                </dd>
-              </div>
-            )}
             <div className="flex justify-between">
               <dt className="text-slate-500">TrxID</dt>
               <dd className="font-mono font-semibold text-slate-950">{receiptTxId}</dd>
@@ -597,7 +550,7 @@ export function RechargeView({
           <div className={`relative rounded-2xl bg-gradient-to-r ${themeGradient} text-white p-5 overflow-hidden shadow-md`}>
             <div className="flex items-center gap-2 text-xs font-medium text-white/95 mb-2">
               <Wallet className="w-4 h-4 text-amber-300" />
-              <span>Recharge Balance</span>
+              <span>Main Wallet Balance</span>
             </div>
             <div className="flex items-center gap-3">
               <p className="font-mono text-2xl sm:text-3xl font-bold tabular-nums">
@@ -618,13 +571,12 @@ export function RechargeView({
             </div>
           </div>
 
-          {/* 3 Method Cards */}
-          <div className="grid grid-cols-3 gap-2.5">
+          {/* 2 Method Cards: Nagad & bKash */}
+          <div className="grid grid-cols-2 gap-3">
             {(
               [
                 { id: 'Nagad', title: 'Nagad', activeClass: 'from-[#F15A22] to-[#DC2626]' },
                 { id: 'bKash', title: 'bKash', activeClass: 'from-[#E2136E] to-[#B80D58]' },
-                { id: 'USDT', title: 'USDT Bonus', activeClass: 'from-[#0E9F6E] to-[#047857]' },
               ] as const
             ).map((item) => {
               const active = method === item.id;
@@ -639,24 +591,14 @@ export function RechargeView({
                       : 'bg-white text-slate-700 border-slate-100 hover:border-slate-300'
                   }`}
                 >
-                  {item.id === 'USDT' && (
-                    <span className="absolute -top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-[#EF4444] to-[#DC2626] text-white text-[10px] font-bold flex items-center gap-0.5 shadow-xs">
-                      <Gift className="w-2.5 h-2.5 text-amber-300" />
-                      +2%
-                    </span>
-                  )}
                   <span className="w-11 h-11 rounded-xl overflow-hidden bg-white flex items-center justify-center shadow-xs p-1">
                     {item.id === 'Nagad' ? (
                       <img src={NAGAD_LOGO} alt="Nagad" className="w-full h-full object-contain" />
-                    ) : item.id === 'bKash' ? (
-                      <img src={BKASH_LOGO} alt="bKash" className="w-full h-full object-cover rounded-lg" />
                     ) : (
-                      <span className="w-full h-full rounded-lg bg-[#0E9F6E] text-white font-bold text-lg flex items-center justify-center">
-                        ₮
-                      </span>
+                      <img src={BKASH_LOGO} alt="bKash" className="w-full h-full object-cover rounded-lg" />
                     )}
                   </span>
-                  <span className="text-[11px] sm:text-xs font-semibold whitespace-nowrap">
+                  <span className="text-xs font-semibold whitespace-nowrap">
                     {item.title}
                   </span>
                 </button>
@@ -667,7 +609,7 @@ export function RechargeView({
           {/* Select Channel White Card */}
           <div className="bg-white rounded-2xl border border-slate-100 p-4 space-y-3">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-              <CreditCard className={`w-4 h-4 ${method === 'Nagad' ? 'text-[#F15A22]' : method === 'bKash' ? 'text-[#E2136E]' : 'text-[#0E9F6E]'}`} />
+              <CreditCard className={`w-4 h-4 ${method === 'Nagad' ? 'text-[#F15A22]' : 'text-[#E2136E]'}`} />
               <span>Select Channel · Send Money Only</span>
             </div>
 
@@ -778,20 +720,16 @@ export function RechargeView({
 
 interface WithdrawViewProps {
   user: UserProfile;
-  products: UserProduct[];
   requirePassword?: boolean;
   onBack: () => void;
-  onGoToPlans: () => void;
   onGoToBankCard: () => void;
   onSubmit: (payload: { amount: number; password: string }) => Promise<void>;
 }
 
 export function WithdrawView({
   user,
-  products,
   requirePassword = true,
   onBack,
-  onGoToPlans,
   onGoToBankCard,
   onSubmit,
 }: WithdrawViewProps) {
@@ -800,8 +738,8 @@ export function WithdrawView({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const hasPackage = products.length > 0;
   const hasBankCard = Boolean(user.bankCardVerified && user.bankAccountNumber);
+  const mainBalance = Number(user.rechargeBalance || 0);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -811,8 +749,8 @@ export function WithdrawView({
       setError('Minimum withdrawal amount is 200 BDT.');
       return;
     }
-    if (numAmount > user.withdrawalBalance) {
-      setError('Insufficient withdrawal balance.');
+    if (numAmount > mainBalance) {
+      setError('Insufficient Main Wallet balance.');
       return;
     }
     if (requirePassword && !password.trim()) {
@@ -848,15 +786,15 @@ export function WithdrawView({
         <div className="p-5 space-y-4">
           <div className="rounded-2xl bg-gradient-to-r from-[#0B1325] to-[#1E3A8A] text-white p-4 flex items-center justify-between">
             <div>
-              <p className="text-xs text-sky-200">Withdrawal Balance</p>
+              <p className="text-xs text-sky-200">Main Wallet Balance</p>
               <p className="font-mono text-xl font-bold tabular-nums">
-                BDT {user.withdrawalBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                BDT {mainBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
               </p>
             </div>
-            {hasPackage && hasBankCard && (
+            {hasBankCard && (
               <button
                 type="button"
-                onClick={() => setAmount(String(Math.floor(user.withdrawalBalance)))}
+                onClick={() => setAmount(String(Math.floor(mainBalance)))}
                 className="min-h-[34px] px-3 rounded-full bg-white text-slate-950 text-xs font-bold"
               >
                 Max
@@ -864,20 +802,7 @@ export function WithdrawView({
             )}
           </div>
 
-          {!hasPackage ? (
-            <div className="rounded-2xl bg-red-50 border border-red-200 p-4 space-y-3 text-center">
-              <p className="text-xs sm:text-sm font-semibold text-red-700">
-                You must activate at least 1 VIP package before making a withdrawal.
-              </p>
-              <button
-                type="button"
-                onClick={onGoToPlans}
-                className="w-full min-h-[44px] rounded-full bg-[#0B1221] text-white text-xs font-semibold"
-              >
-                View VIP Packages
-              </button>
-            </div>
-          ) : !hasBankCard ? (
+          {!hasBankCard ? (
             <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 space-y-3 text-center">
               <p className="text-xs sm:text-sm font-semibold text-amber-800">
                 Please complete your bank card setup before withdrawing funds.

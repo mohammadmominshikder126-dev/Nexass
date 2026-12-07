@@ -1,4 +1,4 @@
-export type TabKey = 'home' | 'products' | 'team' | 'profile';
+export type TabKey = 'home' | 'earning' | 'team' | 'profile';
 
 export type SubPage =
   | 'recharge'
@@ -34,10 +34,20 @@ export interface UserProduct {
   totalIncome: number;
   validityDays: number;
   daysClaimed: number;
-  lastClaimedAt: string | null; // ISO timestamp for 24h reminder
+  lastClaimedAt: string | null;
   purchasedAt: string;
   image: string;
   status: 'Active' | 'Completed';
+}
+
+export interface RankTier {
+  id: string;
+  name: string;
+  directRequired: number;
+  teamRequired: number;
+  bonus: number;
+  salary?: number;
+  teamBusiness?: number;
 }
 
 export type TransactionType =
@@ -45,6 +55,9 @@ export type TransactionType =
   | 'Withdraw'
   | 'Investment'
   | 'Daily Income'
+  | 'Bot Transfer'
+  | 'Bot Profit'
+  | 'Rank Reward'
   | 'Referral Bonus'
   | 'Registration Bonus'
   | 'Gift Code'
@@ -73,7 +86,16 @@ export interface TeamMember {
   commissionEarned: number;
 }
 
-export type PayoutMethod = 'bKash' | 'Nagad' | 'Bank' | 'USDT-TRC20' | 'USDT-BEP20';
+export type PayoutMethod = 'bKash' | 'Nagad' | 'Bank';
+
+export interface LiveFeedItem {
+  id: string;
+  userMasked: string;
+  type: 'Deposit' | 'Withdraw' | 'Commission' | 'Bot Profit';
+  amount: number;
+  detail: string;
+  createdAt: string;
+}
 
 export interface UserProfile {
   id: string;
@@ -81,8 +103,14 @@ export interface UserProfile {
   fullName: string;
   referralCode: string;
   referredBy?: string;
-  rechargeBalance: number;
-  withdrawalBalance: number;
+  rechargeBalance: number; // Main Wallet Balance
+  withdrawalBalance: number; // Synced Main Wallet Balance for payout compatibility
+  botBalance: number; // Bot Wallet Balance (24h auto-double)
+  botCycleStartedAt: string | null;
+  botCycleEndsAt: string | null;
+  lastBotProfit: number;
+  totalBotProfit: number;
+  claimedRanks: string[];
   invitedEarnings: number;
   payoutMethod: PayoutMethod;
   payoutAccount: string;
@@ -105,7 +133,7 @@ export interface UserAccountBundle {
 
 export interface PaymentNumberEntry {
   id: string;
-  method: 'bKash' | 'Nagad' | 'USDT';
+  method: 'bKash' | 'Nagad';
   channelLabel: string;
   number: string;
   typeLabel: string;

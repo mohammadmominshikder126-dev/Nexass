@@ -13,19 +13,24 @@ import {
   demoBuyVipPlan,
   demoClaimDailySalary,
   demoClaimProductIncome,
+  demoClaimRankReward,
   demoFetchAdminOverview,
   demoFetchAppConfig,
+  demoFetchLiveFeed,
   demoFetchSession,
   demoLogin,
   demoRedeemGiftCode,
   demoRegister,
   demoSaveBankCard,
+  demoSettleBotWallet,
   demoSubmitRecharge,
   demoSubmitWithdraw,
+  demoTransferToBot,
   demoUpdateAccountDetails,
 } from './demoFallback';
 import type {
   AdminOverviewData,
+  LiveFeedItem,
   PayoutMethod,
   PublicAppConfig,
   UserAccountBundle,
@@ -186,9 +191,11 @@ export async function fetchAppConfig(): Promise<PublicAppConfig> {
     const data = await apiRequest<PublicAppConfig>('/api/config');
     const defaults = createDefaultPublicConfig();
     if (data && Array.isArray(data.paymentNumbers)) {
+      const filteredNumbers = data.paymentNumbers.filter((p) => String(p.method) !== 'USDT');
       return {
         ...defaults,
         ...data,
+        paymentNumbers: filteredNumbers.length > 0 ? filteredNumbers : defaults.paymentNumbers,
         vipPlans:
           Array.isArray(data.vipPlans) && data.vipPlans.length > 0
             ? data.vipPlans
@@ -199,6 +206,18 @@ export async function fetchAppConfig(): Promise<PublicAppConfig> {
     // Fall back cleanly to local demo config when running statically
   }
   return demoFetchAppConfig();
+}
+
+export async function fetchLiveActivityFeed(): Promise<LiveFeedItem[]> {
+  try {
+    const data = await apiRequest<{ items?: LiveFeedItem[] }>('/api/public/live-feed');
+    if (data && Array.isArray(data.items)) {
+      return data.items;
+    }
+  } catch {
+    // Fall back cleanly to local demo feed
+  }
+  return demoFetchLiveFeed();
 }
 
 export async function fetchSession(): Promise<UserAccountBundle> {
@@ -314,6 +333,53 @@ export async function saveBankCard(payload: {
   } catch (err) {
     if (err instanceof BackendUnavailableError) {
       return demoSaveBankCard(getStoredToken(), payload);
+    }
+    throw err;
+  }
+}
+
+export async function transferToBotWallet(amount: number): Promise<UserAccountBundle> {
+  try {
+    const data = await apiRequest<UserAccountBundle>('/api/bot/transfer', {
+      method: 'POST',
+      body: JSON.stringify({ amount }),
+    });
+    if (!isValidBundle(data)) throw new BackendUnavailableError('Malformed bot transfer payload');
+    return data;
+  } catch (err) {
+    if (err instanceof BackendUnavailableError) {
+      return demoTransferToBot(getStoredToken(), amount);
+    }
+    throw err;
+  }
+}
+
+export async function settleBotWallet(): Promise<UserAccountBundle> {
+  try {
+    const data = await apiRequest<UserAccountBundle>('/api/bot/settle', {
+      method: 'POST',
+    });
+    if (!isValidBundle(data)) throw new BackendUnavailableError('Malformed bot settle payload');
+    return data;
+  } catch (err) {
+    if (err instanceof BackendUnavailableError) {
+      return demoSettleBotWallet(getStoredToken());
+    }
+    throw err;
+  }
+}
+
+export async function claimRankReward(rankId: string): Promise<UserAccountBundle> {
+  try {
+    const data = await apiRequest<UserAccountBundle>('/api/ranks/claim', {
+      method: 'POST',
+      body: JSON.stringify({ rankId }),
+    });
+    if (!isValidBundle(data)) throw new BackendUnavailableError('Malformed rank claim payload');
+    return data;
+  } catch (err) {
+    if (err instanceof BackendUnavailableError) {
+      return demoClaimRankReward(getStoredToken(), rankId);
     }
     throw err;
   }
@@ -438,7 +504,7 @@ export async function fetchAdminOverview(): Promise<AdminOverviewData> {
 
 export async function adminAdjustBalance(payload: {
   userId: string;
-  walletType: 'recharge' | 'withdrawal';
+  walletType: 'main' | 'bot' | 'recharge' | 'withdrawal';
   action: 'add' | 'deduct';
   amount: number;
   reason?: string;
@@ -536,7 +602,7 @@ export async function adminSavePlans(vipPlans: VipPlan[]): Promise<PublicAppConf
 }
 
 export async function adminAddPaymentNumber(payload: {
-  method: 'bKash' | 'Nagad' | 'USDT';
+  method: 'bKash' | 'Nagad';
   channelLabel: string;
   number: string;
   typeLabel?: string;

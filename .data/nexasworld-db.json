@@ -17,7 +17,13 @@
       "bankHolderName": "naym",
       "bankName": "bKash",
       "bankAccountNumber": "01923948150",
-      "bankCardVerified": true
+      "bankCardVerified": true,
+      "botBalance": 0,
+      "botCycleStartedAt": null,
+      "botCycleEndsAt": null,
+      "lastBotProfit": 0,
+      "totalBotProfit": 0,
+      "claimedRanks": []
     },
     "usr_a951aa8afa3f": {
       "id": "usr_a951aa8afa3f",
@@ -25,7 +31,7 @@
       "fullName": "Test User",
       "referralCode": "NXW13006",
       "rechargeBalance": 150,
-      "withdrawalBalance": 0,
+      "withdrawalBalance": 150,
       "invitedEarnings": 0,
       "payoutMethod": "bKash",
       "payoutAccount": "",
@@ -36,7 +42,13 @@
       "lastSalaryClaimDate": null,
       "redeemedCodes": [],
       "createdAt": "2026-12-07T12:24:31.237Z",
-      "passwordHash": "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92"
+      "passwordHash": "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92",
+      "botBalance": 0,
+      "botCycleStartedAt": null,
+      "botCycleEndsAt": null,
+      "lastBotProfit": 0,
+      "totalBotProfit": 0,
+      "claimedRanks": []
     },
     "usr_38851a3a1a1c": {
       "id": "usr_38851a3a1a1c",
@@ -44,7 +56,7 @@
       "fullName": "Test User",
       "referralCode": "NXW68622",
       "rechargeBalance": 150,
-      "withdrawalBalance": 0,
+      "withdrawalBalance": 150,
       "invitedEarnings": 0,
       "payoutMethod": "bKash",
       "payoutAccount": "",
@@ -55,19 +67,136 @@
       "lastSalaryClaimDate": null,
       "redeemedCodes": [],
       "createdAt": "2026-12-07T12:28:27.280Z",
-      "passwordHash": "6f57804d7325941801e5d97085f15417a28ba9951c1217235a8ac251b4e4e1bb"
+      "passwordHash": "6f57804d7325941801e5d97085f15417a28ba9951c1217235a8ac251b4e4e1bb",
+      "botBalance": 0,
+      "botCycleStartedAt": null,
+      "botCycleEndsAt": null,
+      "lastBotProfit": 0,
+      "totalBotProfit": 0,
+      "claimedRanks": []
+    },
+    "usr_2b71c4cd114c": {
+      "id": "usr_2b71c4cd114c",
+      "phone": "+8801710807139",
+      "fullName": "Level 3 Upline",
+      "referralCode": "NXW27013",
+      "rechargeBalance": 170,
+      "withdrawalBalance": 170,
+      "botBalance": 0,
+      "botCycleStartedAt": null,
+      "botCycleEndsAt": null,
+      "lastBotProfit": 0,
+      "totalBotProfit": 0,
+      "claimedRanks": [],
+      "invitedEarnings": 20,
+      "payoutMethod": "bKash",
+      "payoutAccount": "",
+      "bankHolderName": "",
+      "bankName": "bKash",
+      "bankAccountNumber": "",
+      "bankCardVerified": false,
+      "lastSalaryClaimDate": null,
+      "redeemedCodes": [],
+      "createdAt": "2026-12-07T19:13:27.192Z",
+      "passwordHash": "bd94dcda26fccb4e68d6a31f9b5aac0b571ae266d822620e901ef7ebe3a11d4f"
+    },
+    "usr_878d55efeceb": {
+      "id": "usr_878d55efeceb",
+      "phone": "+8801720807139",
+      "fullName": "Level 2 Upline",
+      "referralCode": "NXW67530",
+      "referredBy": "usr_2b71c4cd114c",
+      "rechargeBalance": 200,
+      "withdrawalBalance": 200,
+      "botBalance": 0,
+      "botCycleStartedAt": null,
+      "botCycleEndsAt": null,
+      "lastBotProfit": 0,
+      "totalBotProfit": 0,
+      "claimedRanks": [],
+      "invitedEarnings": 50,
+      "payoutMethod": "bKash",
+      "payoutAccount": "",
+      "bankHolderName": "",
+      "bankName": "bKash",
+      "bankAccountNumber": "",
+      "bankCardVerified": false,
+      "lastSalaryClaimDate": null,
+      "redeemedCodes": [],
+      "createdAt": "2026-12-07T19:13:27.229Z",
+      "passwordHash": "bd94dcda26fccb4e68d6a31f9b5aac0b571ae266d822620e901ef7ebe3a11d4f"
+    },
+    "usr_143a98ee3848": {
+      "id": "usr_143a98ee3848",
+      "phone": "+8801730807139",
+      "fullName": "Level 1 Upline",
+      "referralCode": "NXW20105",
+      "referredBy": "usr_878d55efeceb",
+      "rechargeBalance": 250,
+      "withdrawalBalance": 250,
+      "botBalance": 0,
+      "botCycleStartedAt": null,
+      "botCycleEndsAt": null,
+      "lastBotProfit": 0,
+      "totalBotProfit": 0,
+      "claimedRanks": [],
+      "invitedEarnings": 100,
+      "payoutMethod": "bKash",
+      "payoutAccount": "",
+      "bankHolderName": "",
+      "bankName": "bKash",
+      "bankAccountNumber": "",
+      "bankCardVerified": false,
+      "lastSalaryClaimDate": null,
+      "redeemedCodes": [],
+      "createdAt": "2026-12-07T19:13:27.279Z",
+      "passwordHash": "bd94dcda26fccb4e68d6a31f9b5aac0b571ae266d822620e901ef7ebe3a11d4f"
+    },
+    "usr_f16e38e7f2e7": {
+      "id": "usr_f16e38e7f2e7",
+      "phone": "+8801740807139",
+      "fullName": "Depositor",
+      "referralCode": "NXW84951",
+      "referredBy": "usr_143a98ee3848",
+      "rechargeBalance": 400,
+      "withdrawalBalance": 400,
+      "botBalance": 500,
+      "botCycleStartedAt": "2026-12-07T19:13:27.323Z",
+      "botCycleEndsAt": "2026-12-08T19:13:27.323Z",
+      "lastBotProfit": 0,
+      "totalBotProfit": 0,
+      "claimedRanks": [],
+      "invitedEarnings": 0,
+      "payoutMethod": "bKash",
+      "payoutAccount": "01964115795",
+      "bankHolderName": "Depositor Test",
+      "bankName": "bKash",
+      "bankAccountNumber": "01964115795",
+      "bankCardVerified": true,
+      "lastSalaryClaimDate": null,
+      "redeemedCodes": [],
+      "createdAt": "2026-12-07T19:13:27.286Z",
+      "passwordHash": "bd94dcda26fccb4e68d6a31f9b5aac0b571ae266d822620e901ef7ebe3a11d4f"
     }
   },
   "sessions": {
     "tok_f24d965e2589ced37c61354c4274e10e": "usr_dc5ae133a69e",
     "tok_7c0c50738c9c0fe52e93bbfd51662aac": "usr_a951aa8afa3f",
     "tok_10183b496ae175ba9ab8b39fd3a31604": "usr_38851a3a1a1c",
-    "tok_1ae8aafb76e7b411ed03577b59d4846f": "usr_38851a3a1a1c"
+    "tok_1ae8aafb76e7b411ed03577b59d4846f": "usr_38851a3a1a1c",
+    "tok_71a5e25fca364ba69be059a6c86f0b8d": "usr_2b71c4cd114c",
+    "tok_623d6cdd5b0273016ce9e3821349b4f8": "usr_878d55efeceb",
+    "tok_b27f5704dada6b0191f2f23b24b5fe9a": "usr_143a98ee3848",
+    "tok_9083df4e9122b9c14bd9bf0beb2dc2d5": "usr_f16e38e7f2e7"
   },
   "products": {
     "usr_dc5ae133a69e": [],
     "usr_a951aa8afa3f": [],
-    "usr_38851a3a1a1c": []
+    "usr_38851a3a1a1c": [],
+    "usr_2b71c4cd114c": [],
+    "usr_878d55efeceb": [],
+    "usr_143a98ee3848": [],
+    "usr_f16e38e7f2e7": []
   },
   "transactions": {
     "usr_dc5ae133a69e": [
@@ -102,14 +231,181 @@
         "note": "Registration bonus 150 BDT",
         "createdAt": "2026-12-07T12:28:27.280Z"
       }
+    ],
+    "usr_2b71c4cd114c": [
+      {
+        "id": "txn_ref_492e5cac09",
+        "type": "Referral Bonus",
+        "amount": 20,
+        "status": "Completed",
+        "note": "Level 3 commission (2%) · +88017****139",
+        "createdAt": "2026-12-07T19:13:27.310Z"
+      },
+      {
+        "id": "txn_reg_918044cc",
+        "type": "Registration Bonus",
+        "amount": 150,
+        "status": "Completed",
+        "note": "Registration bonus 150 BDT",
+        "createdAt": "2026-12-07T19:13:27.192Z"
+      }
+    ],
+    "usr_878d55efeceb": [
+      {
+        "id": "txn_ref_987af55f2e",
+        "type": "Referral Bonus",
+        "amount": 50,
+        "status": "Completed",
+        "note": "Level 2 commission (5%) · +88017****139",
+        "createdAt": "2026-12-07T19:13:27.310Z"
+      },
+      {
+        "id": "txn_reg_16879a41",
+        "type": "Registration Bonus",
+        "amount": 150,
+        "status": "Completed",
+        "note": "Registration bonus 150 BDT",
+        "createdAt": "2026-12-07T19:13:27.229Z"
+      }
+    ],
+    "usr_143a98ee3848": [
+      {
+        "id": "txn_ref_4e17e67276",
+        "type": "Referral Bonus",
+        "amount": 100,
+        "status": "Completed",
+        "note": "Level 1 commission (10%) · +88017****139",
+        "createdAt": "2026-12-07T19:13:27.310Z"
+      },
+      {
+        "id": "txn_reg_0037a4d1",
+        "type": "Registration Bonus",
+        "amount": 150,
+        "status": "Completed",
+        "note": "Registration bonus 150 BDT",
+        "createdAt": "2026-12-07T19:13:27.279Z"
+      }
+    ],
+    "usr_f16e38e7f2e7": [
+      {
+        "id": "wd_c5a4c7883aea",
+        "type": "Withdraw",
+        "amount": 250,
+        "method": "bKash",
+        "accountRef": "01964115795",
+        "status": "Processing",
+        "note": "Withdrawal request to bKash (01964115795)",
+        "createdAt": "2026-12-07T19:13:27.340Z"
+      },
+      {
+        "id": "txn_bot_tr_fe10a969ba",
+        "type": "Bot Transfer",
+        "amount": 500,
+        "status": "Completed",
+        "note": "Transferred BDT 500 from Main Wallet to Bot Wallet (24h 2x cycle started)",
+        "createdAt": "2026-12-07T19:13:27.323Z"
+      },
+      {
+        "id": "dep_77d56d6d0130",
+        "type": "Recharge",
+        "amount": 1000,
+        "method": "bKash",
+        "channel": "GOPAY-BK",
+        "txId": "TRX0807139",
+        "status": "Completed",
+        "note": "Confirmed bKash (GOPAY-BK) · TrxID TRX0807139 (Main Wallet)",
+        "createdAt": "2026-12-07T19:13:27.290Z"
+      },
+      {
+        "id": "txn_reg_37e66ca4",
+        "type": "Registration Bonus",
+        "amount": 150,
+        "status": "Completed",
+        "note": "Registration bonus 150 BDT",
+        "createdAt": "2026-12-07T19:13:27.286Z"
+      }
     ]
   },
   "team": {
     "usr_dc5ae133a69e": [],
     "usr_a951aa8afa3f": [],
-    "usr_38851a3a1a1c": []
+    "usr_38851a3a1a1c": [],
+    "usr_2b71c4cd114c": [
+      {
+        "id": "tm_l3_usr_f16e38e7f2e7",
+        "phone": "+8801740807139",
+        "level": 3,
+        "joinedAt": "2026-12-07T19:13:27.286Z",
+        "validVip": true,
+        "totalInvested": 1000,
+        "commissionEarned": 20
+      },
+      {
+        "id": "tm_l2_usr_143a98ee3848",
+        "phone": "+8801730807139",
+        "level": 2,
+        "joinedAt": "2026-12-07T19:13:27.279Z",
+        "validVip": false,
+        "totalInvested": 0,
+        "commissionEarned": 0
+      },
+      {
+        "id": "tm_usr_878d55efeceb",
+        "phone": "+8801720807139",
+        "level": 1,
+        "joinedAt": "2026-12-07T19:13:27.229Z",
+        "validVip": false,
+        "totalInvested": 0,
+        "commissionEarned": 0
+      }
+    ],
+    "usr_878d55efeceb": [
+      {
+        "id": "tm_l2_usr_f16e38e7f2e7",
+        "phone": "+8801740807139",
+        "level": 2,
+        "joinedAt": "2026-12-07T19:13:27.286Z",
+        "validVip": true,
+        "totalInvested": 1000,
+        "commissionEarned": 50
+      },
+      {
+        "id": "tm_usr_143a98ee3848",
+        "phone": "+8801730807139",
+        "level": 1,
+        "joinedAt": "2026-12-07T19:13:27.279Z",
+        "validVip": false,
+        "totalInvested": 0,
+        "commissionEarned": 0
+      }
+    ],
+    "usr_143a98ee3848": [
+      {
+        "id": "tm_usr_f16e38e7f2e7",
+        "phone": "+8801740807139",
+        "level": 1,
+        "joinedAt": "2026-12-07T19:13:27.286Z",
+        "validVip": true,
+        "totalInvested": 1000,
+        "commissionEarned": 100
+      }
+    ],
+    "usr_f16e38e7f2e7": []
   },
   "deposits": [
+    {
+      "id": "dep_77d56d6d0130",
+      "userId": "usr_f16e38e7f2e7",
+      "userPhone": "+8801740807139",
+      "userName": "Depositor",
+      "amount": 1000,
+      "bonusAmount": 0,
+      "method": "bKash",
+      "channel": "GOPAY-BK",
+      "txId": "TRX0807139",
+      "status": "Confirmed",
+      "createdAt": "2026-12-07T19:13:27.290Z"
+    },
     {
       "id": "dep_5933c16947c8",
       "userId": "usr_dc5ae133a69e",
@@ -124,7 +420,21 @@
       "createdAt": "2026-11-17T18:44:24.830Z"
     }
   ],
-  "withdrawals": [],
+  "withdrawals": [
+    {
+      "id": "wd_c5a4c7883aea",
+      "userId": "usr_f16e38e7f2e7",
+      "userPhone": "+8801740807139",
+      "userName": "Depositor",
+      "amount": 250,
+      "method": "bKash",
+      "accountNumber": "01964115795",
+      "bankHolderName": "Depositor Test",
+      "bankName": "bKash",
+      "status": "Processing",
+      "createdAt": "2026-12-07T19:13:27.340Z"
+    }
+  ],
   "config": {
     "siteName": "NexasWorld",
     "logoUrl": "",
