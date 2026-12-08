@@ -1,26 +1,39 @@
 import type { HeroBanner, PublicAppConfig, RankTier, VipPlan } from '../types';
 
-export const HERO_BANNER_IMAGE = '/src/assets/images/hero_f1_monochrome_1794938614516.jpg';
-export const AUTH_GRILLE_IMAGE = '/src/assets/images/auth_grille_emblem_1794938616589.jpg';
+export const BESTBUY_LOGO_IMAGE = '/assets/aistudio/images__6__d7d4f81a.png';
+export const HERO_BANNER_IMAGE = '/assets/aistudio/Best-Buy-Marketplace-coming-summer-2025_45f35859.jpg';
+export const AUTH_GRILLE_IMAGE = '/assets/aistudio/IMG_2434_cb148610.webp';
 
 export const DEFAULT_HERO_BANNERS: HeroBanner[] = [
   {
     id: 'banner-1',
-    title: 'Deposit Today\nDouble in 24 Hours',
+    title: 'Bestbuy.com\nMarketplace Hub',
     subtitle: 'Transfer from Main Wallet to Bot Wallet for 24h Automated Returns',
-    imageUrl: '/src/assets/images/hero_f1_monochrome_1794938614516.jpg',
+    imageUrl: '/assets/aistudio/Best-Buy-Marketplace-coming-summer-2025_45f35859.jpg',
   },
   {
     id: 'banner-2',
-    title: 'Fast Deposits &\nInstant Withdrawals',
-    subtitle: 'bKash and Nagad Supported 24/7',
-    imageUrl: '/src/assets/images/vip_hypercar_elite_1794938615919.jpg',
+    title: 'Deposit Today\nDouble in 24 Hours',
+    subtitle: 'Smart Bestbuy.com 24h Automated Bot Wallet',
+    imageUrl: '/assets/aistudio/this-photo-illustration-best-buy-logo-seen-440nw-12189961e_f063cee2.jpg',
   },
   {
     id: 'banner-3',
+    title: 'Fast Deposits &\nInstant Withdrawals',
+    subtitle: 'bKash and Nagad Supported 24/7',
+    imageUrl: '/assets/aistudio/IMG_2434_cb148610.webp',
+  },
+  {
+    id: 'banner-4',
+    title: 'Mobile Smart\nEarning Portal',
+    subtitle: 'Track Live Bot Profits & Withdraw Anytime',
+    imageUrl: '/assets/aistudio/360_F_2103297098_EGiZp3I31gUIzW5w9aW7ahNv6NSaYKbl_1997720f.jpg',
+  },
+  {
+    id: 'banner-5',
     title: '3-Level Team\nReferral Rewards',
     subtitle: 'Earn 10% Level 1 · 5% Level 2 · 2% Level 3 Commissions',
-    imageUrl: '/src/assets/images/vip_formula_pro_1794938615229.jpg',
+    imageUrl: '/assets/aistudio/images__1___9__af99abce.jpeg',
   },
 ];
 
@@ -54,8 +67,8 @@ export const VIP_PLANS: VipPlan[] = [
 
 export function createDefaultPublicConfig(): PublicAppConfig {
   return {
-    siteName: 'NexasWorld',
-    logoUrl: '',
+    siteName: 'Bestbuy.com',
+    logoUrl: BESTBUY_LOGO_IMAGE,
     heroBanners: DEFAULT_HERO_BANNERS.map((b) => ({ ...b })),
     telegramGroupUrl: 'https://t.me/nexasworld_official',
     supportUrl: 'https://t.me/nexasworld_support',

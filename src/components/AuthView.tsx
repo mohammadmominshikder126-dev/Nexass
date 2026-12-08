@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, Lock, Phone, Tag, User } from 'lucide-react';
-import { AUTH_GRILLE_IMAGE } from '../data/plans';
+import { AUTH_GRILLE_IMAGE, BESTBUY_LOGO_IMAGE } from '../data/plans';
 import { BrandMark } from './BrandMark';
 
 interface AuthViewProps {
@@ -20,7 +20,7 @@ interface AuthViewProps {
 }
 
 export function AuthView({
-  siteName = 'NexasWorld',
+  siteName = 'Bestbuy.com',
   logoUrl,
   registrationBonus = 150,
   onLogin,
@@ -41,7 +41,11 @@ export function AuthView({
   const [error, setError] = useState<string | null>(null);
   const [imgError, setImgError] = useState(false);
 
-  const isDefaultName = !siteName || siteName.trim().toLowerCase() === 'nexasworld';
+  const isBestBuy =
+    !siteName ||
+    siteName.trim().toLowerCase() === 'bestbuy.com' ||
+    siteName.trim().toLowerCase() === 'nexasworld';
+  const resolvedLogo = logoUrl && logoUrl.trim() ? logoUrl.trim() : BESTBUY_LOGO_IMAGE;
 
   useEffect(() => {
     if (initialReferralCode) {
@@ -71,25 +75,25 @@ export function AuthView({
 
   return (
     <div className="min-h-screen w-full flex flex-col bg-white">
-      {/* Full-Width Top Automotive Grille Banner */}
-      <div className="relative w-full h-52 sm:h-60 bg-[#071535] flex flex-col justify-between p-5 shrink-0">
+      {/* Full-Width Top Bestbuy.com Store Banner */}
+      <div className="relative w-full h-48 sm:h-56 bg-[#002D72] flex flex-col justify-between p-5 shrink-0">
         {!imgError && (
           <img
             src={AUTH_GRILLE_IMAGE}
-            alt="Automotive showcase banner"
+            alt="Bestbuy.com showcase banner"
             referrerPolicy="no-referrer"
             onError={() => setImgError(true)}
-            className="absolute inset-0 w-full h-full object-cover opacity-80"
+            className="absolute inset-0 w-full h-full object-cover opacity-85"
           />
         )}
-        <div className="absolute inset-0 bg-gradient-to-b from-blue-950/50 via-blue-900/25 to-[#060E24]/90" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#002D72]/70 via-[#0046BE]/35 to-[#001A4D]/90" />
         <div className="relative z-10 w-full max-w-md mx-auto flex items-center justify-between">
           <div className="flex items-center gap-2.5 text-white">
-            <BrandMark className="w-8 h-7" logoUrl={logoUrl} siteName={siteName} />
-            <span className="font-display text-base sm:text-lg font-bold">
-              {isDefaultName ? (
+            <BrandMark className="w-11 h-8" logoUrl={resolvedLogo} siteName={siteName} />
+            <span className="font-display text-base sm:text-lg font-extrabold tracking-tight drop-shadow">
+              {isBestBuy ? (
                 <>
-                  Nexas<span className="text-[#00D2FF]">World</span>
+                  Bestbuy<span className="text-[#FFF200]">.com</span>
                 </>
               ) : (
                 siteName
@@ -100,7 +104,7 @@ export function AuthView({
             <button
               type="button"
               onClick={onCancel}
-              className="text-xs font-medium text-white bg-black/50 px-3.5 py-1.5 rounded-full"
+              className="text-xs font-semibold text-white bg-black/50 px-3.5 py-1.5 rounded-full"
             >
               Back
             </button>
@@ -109,8 +113,28 @@ export function AuthView({
       </div>
 
       {/* Full-Screen Overlapping White Auth Sheet */}
-      <div className="relative flex-1 w-full -mt-7 bg-white text-slate-900 rounded-t-[28px] px-5 sm:px-8 pt-7 pb-6 flex flex-col justify-between">
+      <div className="relative flex-1 w-full -mt-7 bg-white text-slate-900 rounded-t-[28px] px-5 sm:px-8 pt-6 pb-6 flex flex-col justify-between">
         <div className="w-full max-w-md mx-auto space-y-4">
+          {/* Bestbuy.com Centered Logo Display on Login & Registration */}
+          <div className="flex flex-col items-center justify-center gap-1.5 pb-1">
+            <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-2xl bg-[#0046BE]/5 border border-[#0046BE]/15 shadow-xs">
+              <img
+                src={resolvedLogo}
+                alt={`${siteName} logo`}
+                className="h-9 sm:h-10 w-auto object-contain"
+              />
+              <span className="font-display text-xl sm:text-2xl font-extrabold text-[#002D72] tracking-tight">
+                {isBestBuy ? (
+                  <>
+                    Bestbuy<span className="text-[#0046BE]">.com</span>
+                  </>
+                ) : (
+                  siteName
+                )}
+              </span>
+            </div>
+          </div>
+
           {/* Full-Screen Mode Switcher (Registration / Login) */}
           <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-slate-100 border border-slate-200">
             <button
@@ -121,7 +145,7 @@ export function AuthView({
               }}
               className={`min-h-[40px] rounded-full text-xs sm:text-sm font-bold transition-all ${
                 mode === 'register'
-                  ? 'bg-gradient-to-r from-[#2563EB] to-[#0EA5E9] text-white shadow'
+                  ? 'bg-gradient-to-r from-[#0046BE] to-[#002D85] text-white shadow'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -135,7 +159,7 @@ export function AuthView({
               }}
               className={`min-h-[40px] rounded-full text-xs sm:text-sm font-bold transition-all ${
                 mode === 'login'
-                  ? 'bg-gradient-to-r from-[#2563EB] to-[#0EA5E9] text-white shadow'
+                  ? 'bg-gradient-to-r from-[#0046BE] to-[#002D85] text-white shadow'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -144,7 +168,7 @@ export function AuthView({
           </div>
 
           {mode === 'register' && (
-            <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 text-xs font-semibold text-center">
+            <div className="p-2.5 rounded-xl bg-[#FFFBEB] border border-[#FDE047] text-[#002D72] text-xs font-bold text-center">
               Get {registrationBonus} BDT free bonus when you register a new account!
             </div>
           )}
@@ -164,7 +188,7 @@ export function AuthView({
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Your full name"
-                  className="w-full min-h-[48px] pl-11 pr-4 rounded-full border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600"
+                  className="w-full min-h-[48px] pl-11 pr-4 rounded-full border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0046BE]"
                 />
               </div>
             )}
@@ -179,7 +203,7 @@ export function AuthView({
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="Account or mobile number (e.g. 017XXXXXXXX)"
-                className="w-full min-h-[48px] pl-11 pr-4 rounded-full border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600"
+                className="w-full min-h-[48px] pl-11 pr-4 rounded-full border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0046BE]"
               />
             </div>
 
@@ -193,7 +217,7 @@ export function AuthView({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Password (min 4 characters)"
-                className="w-full min-h-[48px] pl-11 pr-11 rounded-full border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600"
+                className="w-full min-h-[48px] pl-11 pr-11 rounded-full border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0046BE]"
               />
               <button
                 type="button"
@@ -213,7 +237,7 @@ export function AuthView({
                   value={referralCode}
                   onChange={(e) => setReferralCode(e.target.value)}
                   placeholder="Invitation code (optional)"
-                  className="w-full min-h-[48px] pl-11 pr-4 rounded-full border border-slate-300 bg-white font-mono text-xs sm:text-sm uppercase text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600"
+                  className="w-full min-h-[48px] pl-11 pr-4 rounded-full border border-slate-300 bg-white font-mono text-xs sm:text-sm uppercase text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0046BE]"
                 />
               </div>
             )}
@@ -221,7 +245,7 @@ export function AuthView({
             <button
               type="submit"
               disabled={loading}
-              className="w-full min-h-[48px] mt-1 rounded-full bg-gradient-to-r from-[#2563EB] to-[#0EA5E9] text-white font-semibold text-sm shadow-lg shadow-blue-500/30 hover:opacity-95 active:scale-[0.98] transition-all disabled:opacity-50"
+              className="w-full min-h-[48px] mt-1 rounded-full bg-gradient-to-r from-[#0046BE] to-[#002D85] text-white font-bold text-sm shadow-lg shadow-[#0046BE]/30 hover:opacity-95 active:scale-[0.98] transition-all disabled:opacity-50"
             >
               {loading
                 ? 'Please wait...'
@@ -241,7 +265,7 @@ export function AuthView({
                     setError(null);
                     setMode('register');
                   }}
-                  className="font-bold text-blue-600 underline underline-offset-4"
+                  className="font-bold text-[#0046BE] underline underline-offset-4"
                 >
                   Register now
                 </button>
@@ -255,7 +279,7 @@ export function AuthView({
                     setError(null);
                     setMode('login');
                   }}
-                  className="font-bold text-blue-600 underline underline-offset-4"
+                  className="font-bold text-[#0046BE] underline underline-offset-4"
                 >
                   Login here
                 </button>
@@ -265,10 +289,10 @@ export function AuthView({
         </div>
       </div>
 
-      {/* Bottom Full-Width Royal Blue Wave Footer */}
-      <div className="w-full h-14 bg-[#071535] relative overflow-hidden shrink-0">
+      {/* Bottom Full-Width Best Buy Royal Blue Wave Footer */}
+      <div className="w-full h-14 bg-[#002366] relative overflow-hidden shrink-0">
         <svg viewBox="0 0 400 60" preserveAspectRatio="none" className="w-full h-full" aria-hidden="true">
-          <path d="M0,25 C120,55 240,5 400,30 L400,60 L0,60 Z" fill="#1D4ED8" fillOpacity="0.45" />
+          <path d="M0,25 C120,55 240,5 400,30 L400,60 L0,60 Z" fill="#0046BE" fillOpacity="0.65" />
         </svg>
       </div>
     </div>

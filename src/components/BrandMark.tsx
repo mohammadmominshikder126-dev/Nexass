@@ -1,29 +1,33 @@
 import { useEffect, useState } from 'react';
+import { BESTBUY_LOGO_IMAGE } from '../data/plans';
 
 export function BrandMark({
-  className = 'w-8 h-8',
+  className = 'w-10 h-8',
   logoUrl,
-  siteName = 'NexasWorld',
+  siteName = 'Bestbuy.com',
 }: {
   className?: string;
   logoUrl?: string;
   siteName?: string;
 }) {
   const [imgError, setImgError] = useState(false);
+  const resolvedLogo = logoUrl && logoUrl.trim() ? logoUrl.trim() : BESTBUY_LOGO_IMAGE;
 
   useEffect(() => {
     setImgError(false);
-  }, [logoUrl]);
+  }, [resolvedLogo]);
 
-  if (logoUrl && logoUrl.trim() && !imgError) {
+  if (resolvedLogo && !imgError) {
     return (
-      <img
-        src={logoUrl.trim()}
-        alt={`${siteName} logo`}
-        referrerPolicy="no-referrer"
-        onError={() => setImgError(true)}
-        className={`${className} object-contain rounded-lg`}
-      />
+      <span className={`${className} inline-flex items-center justify-center rounded-lg bg-white px-1.5 py-0.5 shadow-sm border border-[#FFF200]/70 overflow-hidden shrink-0`}>
+        <img
+          src={resolvedLogo}
+          alt={`${siteName} logo`}
+          referrerPolicy="no-referrer"
+          onError={() => setImgError(true)}
+          className="w-full h-full object-contain"
+        />
+      </span>
     );
   }
 

@@ -372,10 +372,10 @@ export default function App() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#081123] text-white flex items-center justify-center">
+      <div className="min-h-screen bg-[#051436] text-white flex items-center justify-center">
         <div className="text-center space-y-2">
-          <div className="w-8 h-8 rounded-full border-2 border-slate-700 border-t-sky-400 animate-spin mx-auto" />
-          <p className="text-xs text-slate-400">Loading {appConfig.siteName}...</p>
+          <div className="w-8 h-8 rounded-full border-2 border-[#1B3B82] border-t-[#FFF200] animate-spin mx-auto" />
+          <p className="text-xs text-blue-200">Loading {appConfig.siteName}...</p>
         </div>
       </div>
     );
@@ -383,7 +383,7 @@ export default function App() {
 
   if (!bundle || !bundle.user || subPage === 'auth') {
     return (
-      <div className="min-h-screen bg-[#081123] text-slate-50">
+      <div className="min-h-screen bg-[#051436] text-slate-50">
         <AuthView
           siteName={appConfig.siteName}
           logoUrl={appConfig.logoUrl}
@@ -405,7 +405,7 @@ export default function App() {
     : [];
 
   return (
-    <div className="min-h-screen bg-[#081123] text-slate-50 pb-24 md:pb-12">
+    <div className="min-h-screen bg-[#051436] text-slate-50 pb-24 md:pb-12">
       <TopHeader
         siteName={appConfig.siteName}
         logoUrl={appConfig.logoUrl}
@@ -471,6 +471,8 @@ export default function App() {
         ) : activeTab === 'home' ? (
           <HomeView
             banners={appConfig.heroBanners}
+            siteName={appConfig.siteName}
+            logoUrl={appConfig.logoUrl}
             liveFeed={liveFeed}
             mainBalance={bundle.user.rechargeBalance}
             onOpenRecharge={() => setSubPage('recharge')}

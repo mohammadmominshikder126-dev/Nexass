@@ -86,8 +86,8 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
   const [savingPayments, setSavingPayments] = useState(false);
 
   // Settings & Branding State
-  const [siteName, setSiteName] = useState('NexasWorld');
-  const [logoUrl, setLogoUrl] = useState('');
+  const [siteName, setSiteName] = useState('Bestbuy.com');
+  const [logoUrl, setLogoUrl] = useState('/assets/aistudio/images__6__d7d4f81a.png');
   const [heroBanners, setHeroBanners] = useState<HeroBanner[]>(() =>
     DEFAULT_HERO_BANNERS.map((b) => ({ ...b }))
   );
@@ -105,8 +105,8 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
   };
 
   const syncFormStateFromConfig = useCallback((cfg: PublicAppConfig) => {
-    setSiteName(cfg.siteName || 'NexasWorld');
-    setLogoUrl(cfg.logoUrl || '');
+    setSiteName(cfg.siteName || 'Bestbuy.com');
+    setLogoUrl(cfg.logoUrl || '/assets/aistudio/images__6__d7d4f81a.png');
     setHeroBanners(
       Array.isArray(cfg.heroBanners) && cfg.heroBanners.length > 0
         ? cfg.heroBanners.map((b) => ({ ...b }))
@@ -291,7 +291,7 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
     if (e) e.preventDefault();
     setSavingBranding(true);
     try {
-      const cleanedSiteName = siteName.trim() || 'NexasWorld';
+      const cleanedSiteName = siteName.trim() || 'Bestbuy.com';
       const cleanedLogo = logoUrl.trim();
       const cleanedBanners = heroBanners
         .filter((b) => b.title.trim() || b.imageUrl.trim())
@@ -860,7 +860,7 @@ export function AdminPanel({ onExitToApp }: { onExitToApp: () => void }) {
                     required
                     value={siteName}
                     onChange={(e) => setSiteName(e.target.value)}
-                    placeholder="NexasWorld"
+                    placeholder="Bestbuy.com"
                     className="w-full min-h-[42px] px-3.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
                   />
                 </div>

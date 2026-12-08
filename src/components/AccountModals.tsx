@@ -697,7 +697,7 @@ export function BankCardView({
 }
 
 export function TelegramJoinModal({
-  siteName = 'NexasWorld',
+  siteName = 'Bestbuy.com',
   telegramGroupUrl,
   supportUrl,
   welcomeNotice,
@@ -765,7 +765,7 @@ export function TelegramJoinModal({
 }
 
 export function SideMenuDrawer({
-  siteName = 'NexasWorld',
+  siteName = 'Bestbuy.com',
   user,
   onClose,
   onNavigateTab,

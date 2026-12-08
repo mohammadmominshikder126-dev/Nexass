@@ -268,16 +268,20 @@ function toNullableIsoString(val: unknown): string | null {
 
 function parseAppConfigDoc(data: Record<string, unknown>): PublicAppConfig {
   const defaults = createDefaultPublicConfig();
+  const rawSiteName = typeof data.siteName === 'string' ? data.siteName.trim().slice(0, 60) : '';
+  const isLegacyBrand = !rawSiteName || rawSiteName.toLowerCase() === 'nexasworld';
+  const rawBanners = Array.isArray(data.heroBanners) ? (data.heroBanners as HeroBanner[]) : [];
+  const hasLegacyBanners =
+    rawBanners.length === 0 ||
+    rawBanners.some((b) => typeof b.imageUrl === 'string' && b.imageUrl.includes('/src/assets/images/'));
+
   return {
-    siteName:
-      typeof data.siteName === 'string' && data.siteName.trim()
-        ? data.siteName.trim().slice(0, 60)
-        : defaults.siteName,
-    logoUrl: typeof data.logoUrl === 'string' ? data.logoUrl.trim().slice(0, 500) : defaults.logoUrl,
-    heroBanners:
-      Array.isArray(data.heroBanners) && data.heroBanners.length > 0
-        ? (data.heroBanners as HeroBanner[])
-        : DEFAULT_HERO_BANNERS.map((b) => ({ ...b })),
+    siteName: isLegacyBrand ? defaults.siteName : rawSiteName,
+    logoUrl:
+      typeof data.logoUrl === 'string' && data.logoUrl.trim()
+        ? data.logoUrl.trim().slice(0, 500)
+        : defaults.logoUrl,
+    heroBanners: hasLegacyBanners ? DEFAULT_HERO_BANNERS.map((b) => ({ ...b })) : rawBanners,
     telegramGroupUrl:
       typeof data.telegramGroupUrl === 'string' && data.telegramGroupUrl.trim()
         ? data.telegramGroupUrl
@@ -1242,7 +1246,7 @@ export async function adminSaveAppConfigInFirestore(config: PublicAppConfig): Pr
 
   try {
     await setDoc(doc(db, 'config', 'app'), {
-      siteName: (config.siteName || 'NexasWorld').trim().slice(0, 60) || 'NexasWorld',
+      siteName: (config.siteName || 'Bestbuy.com').trim().slice(0, 60) || 'Bestbuy.com',
       logoUrl: (config.logoUrl || '').trim().slice(0, 500),
       heroBanners: safeBanners,
       telegramGroupUrl: (config.telegramGroupUrl || '').slice(0, 300),

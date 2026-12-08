@@ -22,7 +22,7 @@ interface LiveChatViewProps {
 
 export function LiveChatView({
   user,
-  siteName = 'NexasWorld',
+  siteName = 'Bestbuy.com',
   supportUrl,
   telegramGroupUrl,
   onBack,

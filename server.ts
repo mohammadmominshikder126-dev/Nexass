@@ -121,15 +121,20 @@ function loadDatabase(): DatabaseSchema {
       }
       const defaults = createDefaultPublicConfig();
       const rawCfg = (parsed.config || {}) as Partial<PublicAppConfig>;
+      const isLegacyBrand = !rawCfg.siteName?.trim() || rawCfg.siteName.trim().toLowerCase() === 'nexasworld';
+      const hasLegacyBanners =
+        !Array.isArray(rawCfg.heroBanners) ||
+        rawCfg.heroBanners.length === 0 ||
+        rawCfg.heroBanners.some((b) => typeof b.imageUrl === 'string' && b.imageUrl.includes('/src/assets/images/'));
       const cfg: PublicAppConfig = {
         ...defaults,
         ...rawCfg,
-        siteName: rawCfg.siteName?.trim() || defaults.siteName,
-        logoUrl: typeof rawCfg.logoUrl === 'string' ? rawCfg.logoUrl : defaults.logoUrl,
-        heroBanners:
-          Array.isArray(rawCfg.heroBanners) && rawCfg.heroBanners.length > 0
-            ? rawCfg.heroBanners
-            : defaults.heroBanners,
+        siteName: isLegacyBrand ? defaults.siteName : rawCfg.siteName!.trim(),
+        logoUrl:
+          typeof rawCfg.logoUrl === 'string' && rawCfg.logoUrl.trim()
+            ? rawCfg.logoUrl
+            : defaults.logoUrl,
+        heroBanners: hasLegacyBanners ? defaults.heroBanners : rawCfg.heroBanners!,
         welcomeNotice:
           !rawCfg.welcomeNotice || /[\u0980-\u09FF]/.test(rawCfg.welcomeNotice)
             ? defaults.welcomeNotice

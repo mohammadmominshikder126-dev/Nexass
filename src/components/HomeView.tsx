@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Banknote, Headphones, TrendingUp, Wallet } from 'lucide-react';
-import { DEFAULT_HERO_BANNERS, HERO_BANNER_IMAGE } from '../data/plans';
+import { BESTBUY_LOGO_IMAGE, DEFAULT_HERO_BANNERS, HERO_BANNER_IMAGE } from '../data/plans';
 import type { HeroBanner, LiveFeedItem } from '../types';
 
 interface HomeViewProps {
   banners?: HeroBanner[];
+  siteName?: string;
+  logoUrl?: string;
   liveFeed?: LiveFeedItem[];
   mainBalance?: number;
   onOpenRecharge: () => void;
@@ -46,6 +48,8 @@ const INITIAL_MARKET_LIST: {
 
 export function HomeView({
   banners,
+  siteName = 'Bestbuy.com',
+  logoUrl,
   liveFeed = [],
   mainBalance = 0,
   onOpenRecharge,
@@ -110,7 +114,7 @@ export function HomeView({
   return (
     <div className="space-y-4 sm:space-y-5">
       {/* Hero Carousel Banner */}
-      <section className="relative rounded-2xl overflow-hidden border border-slate-800 bg-[#0D1528] h-[160px] sm:h-[220px] flex items-center">
+      <section className="relative rounded-2xl overflow-hidden border border-[#0046BE]/70 bg-[#002366] h-[185px] sm:h-[240px] flex items-end sm:items-center shadow-xl shadow-[#00143D]/60">
         {!bannerError ? (
           <img
             src={currentSlide.imageUrl || HERO_BANNER_IMAGE}
@@ -120,29 +124,43 @@ export function HomeView({
             className="absolute inset-0 w-full h-full object-cover object-center"
           />
         ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-rose-900 via-[#0B1221] to-sky-900" />
+          <div className="absolute inset-0 bg-gradient-to-br from-[#0046BE] via-[#002D72] to-[#001742]" />
         )}
         <div
-          className="absolute inset-0 bg-gradient-to-r from-rose-600/75 via-[#0B1325]/55 to-sky-600/45"
+          className="absolute inset-0 bg-gradient-to-r from-[#00184D]/90 via-[#002E7D]/55 to-[#0046BE]/25"
           aria-hidden="true"
         />
 
-        {/* Main Wallet Balance in Banner Top Corner */}
-        <div className="absolute top-3 right-3 z-20 rounded-xl bg-[#081123]/80 backdrop-blur-md border border-white/15 px-3 py-1.5 text-right">
-          <p className="text-[10px] font-medium text-slate-300 leading-none">Main Wallet</p>
+        {/* Bestbuy.com Logo Badge in Banner Top-Left */}
+        <div className="absolute top-3 left-3 z-20 inline-flex items-center gap-2 rounded-xl bg-white/95 backdrop-blur-md border border-[#FFF200] px-2.5 py-1 shadow-md">
+          <img
+            src={logoUrl && logoUrl.trim() ? logoUrl.trim() : BESTBUY_LOGO_IMAGE}
+            alt={`${siteName} logo`}
+            className="h-5 sm:h-6 w-auto object-contain"
+          />
+          <span className="font-display text-xs sm:text-sm font-extrabold text-[#002D72] tracking-tight pr-0.5">
+            {siteName}
+          </span>
+        </div>
+
+        {/* Main Wallet Balance in Banner Top-Right */}
+        <div className="absolute top-3 right-3 z-20 rounded-xl bg-[#001A4D]/85 backdrop-blur-md border border-[#FFF200]/40 px-3 py-1.5 text-right shadow-md">
+          <p className="text-[10px] font-semibold text-[#FFF200] leading-none">Main Wallet</p>
           <p className="font-mono text-xs sm:text-sm font-extrabold text-white tabular-nums mt-1 leading-none">
             BDT {Number(mainBalance || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
           </p>
         </div>
 
-        <div className="relative z-10 px-5 sm:px-8 max-w-md pr-32 sm:pr-8 pt-3 sm:pt-0">
-          <h1 className="font-display text-xl sm:text-3xl font-extrabold text-white leading-tight whitespace-pre-line [text-wrap:balance] drop-shadow">
+        <div className="relative z-10 px-4 sm:px-8 max-w-md pr-28 sm:pr-8 pb-7 sm:pb-0 pt-10 sm:pt-4">
+          <h1 className="font-display text-lg sm:text-3xl font-extrabold text-white leading-tight whitespace-pre-line [text-wrap:balance] drop-shadow">
             {currentSlide.title}
           </h1>
-          <p className="text-xs sm:text-sm text-sky-100 mt-1.5">{currentSlide.subtitle}</p>
+          <p className="text-[11px] sm:text-sm text-[#FFF200] font-medium mt-1 drop-shadow">
+            {currentSlide.subtitle}
+          </p>
         </div>
 
-        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5">
+        <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5">
           {activeBanners.map((b, idx) => (
             <button
               key={b.id || idx}
@@ -150,7 +168,7 @@ export function HomeView({
               aria-label={`Slide ${idx + 1}`}
               onClick={() => setSlideIndex(idx)}
               className={`h-1.5 rounded-full transition-all ${
-                safeIndex === idx ? 'w-4 bg-[#FACC15]' : 'w-1.5 bg-white/50'
+                safeIndex === idx ? 'w-5 bg-[#FFF200]' : 'w-1.5 bg-white/55'
               }`}
             />
           ))}
@@ -162,7 +180,7 @@ export function HomeView({
         <button
           type="button"
           onClick={onOpenRecharge}
-          className="group min-h-[84px] sm:min-h-[98px] rounded-2xl bg-[#101A30] border border-slate-800 hover:border-emerald-400/60 active:scale-[0.98] transition-all p-2.5 sm:p-3 flex flex-col items-center justify-center gap-2"
+          className="group min-h-[84px] sm:min-h-[98px] rounded-2xl bg-[#0B1E4C] border border-[#1B3B82] hover:border-emerald-400/60 active:scale-[0.98] transition-all p-2.5 sm:p-3 flex flex-col items-center justify-center gap-2"
         >
           <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white flex items-center justify-center shadow-lg shadow-emerald-950/60 border border-emerald-300/30 group-hover:scale-105 transition-transform">
             <Wallet className="w-5 h-5" />
@@ -175,7 +193,7 @@ export function HomeView({
         <button
           type="button"
           onClick={onOpenWithdraw}
-          className="group min-h-[84px] sm:min-h-[98px] rounded-2xl bg-[#101A30] border border-slate-800 hover:border-amber-400/60 active:scale-[0.98] transition-all p-2.5 sm:p-3 flex flex-col items-center justify-center gap-2"
+          className="group min-h-[84px] sm:min-h-[98px] rounded-2xl bg-[#0B1E4C] border border-[#1B3B82] hover:border-amber-400/60 active:scale-[0.98] transition-all p-2.5 sm:p-3 flex flex-col items-center justify-center gap-2"
         >
           <span className="w-11 h-11 rounded-full bg-gradient-to-br from-amber-400 to-orange-600 text-white flex items-center justify-center shadow-lg shadow-amber-950/60 border border-amber-300/30 group-hover:scale-105 transition-transform">
             <Banknote className="w-5 h-5" />
@@ -188,7 +206,7 @@ export function HomeView({
         <button
           type="button"
           onClick={onOpenEarning}
-          className="group min-h-[84px] sm:min-h-[98px] rounded-2xl bg-[#101A30] border border-slate-800 hover:border-violet-400/60 active:scale-[0.98] transition-all p-2.5 sm:p-3 flex flex-col items-center justify-center gap-2"
+          className="group min-h-[84px] sm:min-h-[98px] rounded-2xl bg-[#0B1E4C] border border-[#1B3B82] hover:border-violet-400/60 active:scale-[0.98] transition-all p-2.5 sm:p-3 flex flex-col items-center justify-center gap-2"
         >
           <span className="w-11 h-11 rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-950/60 border border-violet-300/30 group-hover:scale-105 transition-transform">
             <TrendingUp className="w-5 h-5" />
@@ -201,7 +219,7 @@ export function HomeView({
         <button
           type="button"
           onClick={onOpenSupport}
-          className="group min-h-[84px] sm:min-h-[98px] rounded-2xl bg-[#101A30] border border-slate-800 hover:border-rose-400/60 active:scale-[0.98] transition-all p-2.5 sm:p-3 flex flex-col items-center justify-center gap-2"
+          className="group min-h-[84px] sm:min-h-[98px] rounded-2xl bg-[#0B1E4C] border border-[#1B3B82] hover:border-rose-400/60 active:scale-[0.98] transition-all p-2.5 sm:p-3 flex flex-col items-center justify-center gap-2"
         >
           <span className="w-11 h-11 rounded-2xl rounded-tr-md bg-gradient-to-br from-rose-500 to-pink-600 text-white flex items-center justify-center shadow-lg shadow-rose-950/60 border border-rose-300/30 group-hover:scale-105 transition-transform">
             <Headphones className="w-5 h-5" />
@@ -215,7 +233,7 @@ export function HomeView({
       {/* Market Ticker Strip (ETH / SOL / XRP) */}
       <section
         aria-label="Live Market Ticker"
-        className="rounded-2xl bg-[#0D131A] border border-slate-800/80 px-3 sm:px-5 py-3 grid grid-cols-3 divide-x divide-slate-800"
+        className="rounded-2xl bg-[#091940] border border-[#1B3B82] px-3 sm:px-5 py-3 grid grid-cols-3 divide-x divide-[#1B3B82]"
       >
         {ticker.map((item) => (
           <div key={item.symbol} className="px-2 sm:px-4 first:pl-0 last:pr-0 min-w-0">
@@ -244,7 +262,7 @@ export function HomeView({
       <button
         type="button"
         onClick={onOpenTeam}
-        className="w-full text-left rounded-2xl bg-[#141A21] border border-slate-800 hover:border-emerald-500/40 p-5 sm:p-6 flex items-center justify-between gap-4 transition-colors"
+        className="w-full text-left rounded-2xl bg-[#0B1E4C] border border-[#1B3B82] hover:border-[#FFF200]/50 p-5 sm:p-6 flex items-center justify-between gap-4 transition-colors"
       >
         <div className="space-y-1.5 max-w-[62%]">
           <h2 className="font-display text-lg sm:text-2xl font-bold text-white leading-snug">
@@ -313,7 +331,7 @@ export function HomeView({
       {/* Crypto Market List Card (LTC / ADA / XRP / LINK / BTC) */}
       <section
         aria-label="Market Rates"
-        className="rounded-2xl bg-[#141A21] border border-slate-800 divide-y divide-slate-800/80 overflow-hidden"
+        className="rounded-2xl bg-[#0B1E4C] border border-[#1B3B82] divide-y divide-[#1B3B82]/80 overflow-hidden"
       >
         {marketList.map((coin) => (
           <div
@@ -343,9 +361,9 @@ export function HomeView({
       {/* Live Sliding Feed: User Deposits, Commissions, Profits & Withdrawals */}
       <section
         aria-label="Live Platform Activity"
-        className="rounded-2xl bg-[#101A30] border border-slate-800 overflow-hidden"
+        className="rounded-2xl bg-[#0B1E4C] border border-[#1B3B82] overflow-hidden"
       >
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-[#1B3B82] flex items-center justify-between">
           <div>
             <h2 className="font-display text-sm sm:text-base font-bold text-white">
               Live User Activity

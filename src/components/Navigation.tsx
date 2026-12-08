@@ -19,29 +19,29 @@ const NAV_ITEMS: { key: TabKey; label: string; icon: typeof Home }[] = [
 ];
 
 export function TopHeader({
-  siteName = 'NexasWorld',
+  siteName = 'Bestbuy.com',
   logoUrl,
   activeTab,
   onSelectTab,
   onOpenNotifications,
   unreadCount = 0,
 }: NavigationProps) {
-  const isDefaultName = !siteName || siteName.trim().toLowerCase() === 'nexasworld';
+  const isBestBuy = !siteName || siteName.trim().toLowerCase() === 'bestbuy.com' || siteName.trim().toLowerCase() === 'nexasworld';
 
   return (
-    <header className="sticky top-0 z-30 h-14 md:h-16 bg-[#0B1325]/95 backdrop-blur-md border-b border-slate-800/80">
+    <header className="sticky top-0 z-30 h-14 md:h-16 bg-[#002D72]/95 backdrop-blur-md border-b border-[#0046BE]/70 shadow-lg shadow-[#00143D]/40">
       <div className="max-w-5xl mx-auto h-full px-4 flex items-center justify-between gap-4">
         <button
           type="button"
           onClick={() => onSelectTab('home')}
-          className="flex items-center gap-2 whitespace-nowrap shrink-0"
+          className="flex items-center gap-2.5 whitespace-nowrap shrink-0"
         >
-          <BrandMark className="w-8 h-7" logoUrl={logoUrl} siteName={siteName} />
+          <BrandMark className="w-11 h-8" logoUrl={logoUrl} siteName={siteName} />
           <span className="font-display text-lg font-extrabold tracking-tight">
-            {isDefaultName ? (
+            {isBestBuy ? (
               <>
-                <span className="text-white">Nexas</span>
-                <span className="text-[#00D2FF] border-b-2 border-[#00D2FF]/60 pb-0.5">World</span>
+                <span className="text-white">Bestbuy</span>
+                <span className="text-[#FFF200] border-b-2 border-[#FFF200]/75 pb-0.5">.com</span>
               </>
             ) : (
               <span className="text-white">{siteName}</span>
@@ -57,10 +57,10 @@ export function TopHeader({
                 key={item.key}
                 type="button"
                 onClick={() => onSelectTab(item.key)}
-                className={`py-2 text-sm font-medium whitespace-nowrap shrink-0 transition-colors ${
+                className={`py-2 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors ${
                   isActive
-                    ? 'text-sky-400 border-b-2 border-sky-400'
-                    : 'text-slate-300 hover:text-white'
+                    ? 'text-[#FFF200] border-b-2 border-[#FFF200]'
+                    : 'text-blue-100 hover:text-white'
                 }`}
               >
                 {item.label}
@@ -73,11 +73,11 @@ export function TopHeader({
           type="button"
           onClick={onOpenNotifications}
           aria-label="Notifications"
-          className="relative w-10 h-10 rounded-full bg-[#111A2E] border border-slate-700 text-white flex items-center justify-center hover:bg-slate-800 active:scale-95 transition-all shrink-0"
+          className="relative w-10 h-10 rounded-full bg-[#003E9E] border border-[#2563EB]/60 text-white flex items-center justify-center hover:bg-[#0046BE] active:scale-95 transition-all shrink-0"
         >
           <Bell className="w-4 h-4" />
           {unreadCount > 0 && (
-            <span className="absolute top-2 right-2.5 w-2 h-2 rounded-full bg-[#00D2FF]" />
+            <span className="absolute top-2 right-2.5 w-2 h-2 rounded-full bg-[#FFF200]" />
           )}
         </button>
       </div>
@@ -95,7 +95,7 @@ export function BottomTabBar({
   return (
     <nav
       aria-label="Bottom navigation"
-      className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0B1221]/95 backdrop-blur-md border-t border-slate-800 pb-safe"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#002360]/95 backdrop-blur-md border-t border-[#0046BE]/70 pb-safe"
     >
       <div className="grid grid-cols-4 h-16 items-center">
         {NAV_ITEMS.map((item) => {
@@ -107,11 +107,11 @@ export function BottomTabBar({
               type="button"
               onClick={() => onSelectTab(item.key)}
               className={`min-h-[44px] flex flex-col items-center justify-center gap-1 transition-colors ${
-                isActive ? 'text-[#0EA5E9]' : 'text-slate-400 hover:text-slate-200'
+                isActive ? 'text-[#FFF200]' : 'text-blue-200/75 hover:text-white'
               }`}
             >
-              <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.25]' : 'stroke-[1.75]'}`} />
-              <span className="text-[11px] font-medium tracking-tight leading-none whitespace-nowrap">
+              <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.3]' : 'stroke-[1.75]'}`} />
+              <span className="text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap">
                 {item.label}
               </span>
             </button>
